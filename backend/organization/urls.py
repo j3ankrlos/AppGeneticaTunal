@@ -1,0 +1,23 @@
+from django.urls import path, include
+from rest_framework.routers import DefaultRouter
+from .views import (
+    EmpresaViewSet, 
+    EspecieViewSet, 
+    SistemaProduccionViewSet, 
+    UnidadProduccionViewSet, 
+    UnidadProduccionViewSet, 
+    AnimalViewSet,
+    RazaViewSet
+)
+
+router = DefaultRouter()
+router.register(r'empresas', EmpresaViewSet)
+router.register(r'especies', EspecieViewSet)
+router.register(r'sistemas-produccion', SistemaProduccionViewSet)
+router.register(r'unidades-produccion', UnidadProduccionViewSet)
+router.register(r'animales', AnimalViewSet)
+router.register(r'razas', RazaViewSet)
+
+urlpatterns = [
+    path('', include(router.urls)),
+]

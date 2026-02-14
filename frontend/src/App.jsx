@@ -1,0 +1,98 @@
+import React, { useState } from 'react';
+import Layout from './components/Layout';
+import Dashboard from './features/dashboard/Dashboard';
+import CompanyRegistration from './features/organization/CompanyRegistration';
+import ProductionSystemRegistration from './features/organization/ProductionSystemRegistration';
+import SpeciesRegistration from './features/organization/SpeciesRegistration';
+import ProductionUnitRegistration from './features/organization/ProductionUnitRegistration';
+import UserManagement from './features/authentication/UserManagement';
+import RoleManagement from './features/authentication/RoleManagement';
+import AnimalManagement from './features/animals/AnimalManagement';
+import PedigreeUpload from './features/animals/PedigreeUpload';
+import BreedRegistration from './features/organization/BreedRegistration';
+
+/**
+ * App Component
+ * Entry point that manages the main navigation state (Dashboard vs Config).
+ */
+function App() {
+  const [currentPath, setCurrentPath] = useState('dashboard');
+
+  const renderContent = () => {
+    switch (currentPath) {
+      case 'dashboard':
+        return <Dashboard />;
+      case 'registro-empresa':
+        return <CompanyRegistration />;
+      case 'registro-sistema':
+        return <ProductionSystemRegistration />;
+      case 'registro-especie':
+        return <SpeciesRegistration />;
+      case 'registro-unidad':
+        return <ProductionUnitRegistration />;
+      case 'lista-usuarios':
+        return <UserManagement />;
+      case 'roles-permisos':
+        return <RoleManagement />;
+      case 'gestion-animales':
+        return <AnimalManagement />;
+      case 'cargar-pedigree':
+        return <PedigreeUpload />;
+      case 'registro-raza':
+        return <BreedRegistration />;
+      default:
+        return <Dashboard />;
+    }
+  };
+
+  return (
+    <Layout onNavigate={setCurrentPath} currentPath={currentPath}>
+      <header className="mb-8">
+        <div className="flex items-center space-x-2 text-xs font-bold text-emerald-500 uppercase tracking-widest mb-2">
+          <div className="h-1 w-8 bg-emerald-500 rounded-full"></div>
+          <span>Acceso Profesional</span>
+        </div>
+        <h1 className="text-3xl font-extrabold text-white tracking-tight mb-2">
+          {currentPath === 'dashboard' ? 'Panel de Control' :
+            currentPath === 'registro-empresa' ? 'Registro de Empresa' :
+              currentPath === 'registro-sistema' ? 'Sistemas de Producción' :
+                currentPath === 'registro-especie' ? 'Gestión de Especies' :
+                  currentPath === 'registro-unidad' ? 'Unidades de Producción' :
+                    currentPath === 'gestion-animales' ? 'Gestión de Animales' :
+                      currentPath === 'cargar-pedigree' ? 'Carga Masiva de Pedigree' :
+                        currentPath === 'registro-raza' ? 'Gestión de Razas' :
+                          currentPath === 'lista-usuarios' ? 'Gestión de Usuarios' :
+                            currentPath === 'roles-permisos' ? 'Roles y Permisos' :
+                              'Panel de Control'}
+        </h1>
+        <p className="text-slate-400 w-full text-sm leading-relaxed">
+          {currentPath === 'dashboard'
+            ? 'Monitoreo en tiempo real de unidades de producción, métricas animales y proyecciones de evaluación genética.'
+            : currentPath === 'registro-empresa'
+              ? 'Gestione la información legal y de contacto de la empresa principal del grupo.'
+              : currentPath === 'registro-sistema'
+                ? 'Configure los modelos productivos (Lechería, Ceba, etc.) vinculados a sus especies catálogadas.'
+                : currentPath === 'registro-especie'
+                  ? 'Administre el catálogo de especies animales disponibles en el sistema.'
+                  : currentPath === 'registro-unidad'
+                    ? 'Gestione las unidades físicas de producción y su vinculación organizacional.'
+                    : currentPath === 'lista-usuarios'
+                      ? 'Administre los perfiles de acceso, roles y permisos de los usuarios del sistema.'
+                      : currentPath === 'gestion-animales'
+                        ? 'Administre el inventario detallado de animales y su ubicación en las unidades productivas.'
+                        : currentPath === 'cargar-pedigree'
+                          ? 'Importe registros genealógicos y productivos desde archivos Excel.'
+                          : currentPath === 'roles-permisos'
+                            ? 'Defina los niveles de autorización y capacidades para cada perfil de usuario.'
+                            : currentPath === 'registro-raza'
+                              ? 'Administre el catálogo de razas y su vinculación con las especies productivas.'
+                              : 'Monitoreo en tiempo real de unidades de producción, métricas animales y proyecciones de evaluación genética.'}
+        </p>
+      </header>
+
+      {renderContent()}
+    </Layout>
+  );
+}
+
+export default App;
