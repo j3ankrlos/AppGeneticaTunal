@@ -137,18 +137,30 @@ class Animal(models.Model):
         UnidadProduccion, 
         on_delete=models.PROTECT, 
         related_name='animales',
-        verbose_name="UnidadProduccion",
+        verbose_name="Unidad de Producción",
         null=True,
         blank=True
     )
     piara = models.CharField(max_length=100, null=True, blank=True, verbose_name="Piara")
     ubicacion = models.CharField(max_length=100, null=True, blank=True, verbose_name="Ubicación (Corral/Lote)")
     
+    # New Fields
+    composicion_racial = models.CharField(max_length=255, null=True, blank=True, verbose_name="Composición Racial")
+    raza_padre = models.CharField(max_length=100, null=True, blank=True, verbose_name="Raza del Padre")
+    raza_madre = models.CharField(max_length=100, null=True, blank=True, verbose_name="Raza de la Madre")
+    estado = models.CharField(max_length=100, null=True, blank=True, verbose_name="Estado")
+
     # Status
     estatus = models.CharField(
         max_length=20, 
         default='Activo', 
-        choices=[('Activo', 'Activo'), ('Inactivo', 'Inactivo'), ('Vendido', 'Vendido'), ('Muerto', 'Muerto')],
+        choices=[
+            ('Activo', 'Activo'), 
+            ('Inactivo', 'Inactivo'), 
+            ('Vendido', 'Vendido'), 
+            ('Muerto', 'Muerto'),
+            ('Descarte', 'Descarte')
+        ],
         verbose_name="Estatus"
     )
     

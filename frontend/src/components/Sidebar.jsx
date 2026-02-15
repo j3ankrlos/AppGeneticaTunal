@@ -9,7 +9,8 @@ import {
     UserPlus,
     UserCheck,
     Briefcase,
-    Tractor
+    Tractor,
+    Dna
 } from 'lucide-react';
 
 const SidebarItem = ({ icon: Icon, label, children, isOpen, onToggle, onClick }) => {
@@ -51,8 +52,9 @@ const SidebarItem = ({ icon: Icon, label, children, isOpen, onToggle, onClick })
 const Sidebar = ({ onNavigate }) => {
     const [openMenus, setOpenMenus] = useState({
         animales: false,
+        genetica: false,
         usuarios: false,
-        organizacion: true,
+        organizacion: false,
     });
 
     const toggleMenu = (menu) => {
@@ -97,6 +99,17 @@ const Sidebar = ({ onNavigate }) => {
                         { label: 'Cargar Pedigree (Excel)', onClick: () => onNavigate('cargar-pedigree') },
                         { label: 'Historial Clínico' },
                         { label: 'Movimientos' },
+                    ]}
+                />
+
+                <SidebarItem
+                    icon={Dna}
+                    label="Genética"
+                    isOpen={openMenus.genetica}
+                    onToggle={() => toggleMenu('genetica')}
+                    children={[
+                        { label: 'Consanguinidad', onClick: () => onNavigate('reporte-consanguinidad') },
+                        { label: 'Composición Racial', onClick: () => onNavigate('reporte-composicion') },
                     ]}
                 />
 

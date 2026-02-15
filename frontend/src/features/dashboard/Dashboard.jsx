@@ -28,31 +28,46 @@ const StatCard = ({ title, value, icon: Icon, color, trend }) => (
 );
 
 const Dashboard = () => {
-    // Mocked data for demonstration
-    const units = [
-        { id: 1, nombre: 'Lechera1', sistema: 'Bovina Lechera', especie: 'Bovina', animales: 154, consanguinidad: 0.024 },
-        { id: 2, nombre: 'Ceba1', sistema: 'Bovina de Ceba', especie: 'Bovina', animales: 89, consanguinidad: 0.018 },
-        { id: 3, nombre: 'Caprina1', sistema: 'Producción Caprina', especie: 'Caprina', animales: 45, consanguinidad: 0.005 },
-        { id: 4, nombre: 'Porcina1', sistema: 'Producción Porcina', especie: 'Porcina', animales: 230, consanguinidad: 0.031 },
-    ];
-
+    const [stats, setStats] = useState({
+        totalUnits: 0,
+        totalAnimals: 0,
+        totalSpecies: 0,
+        avgConsanguinity: 0
+    });
+    const [units, setUnits] = useState([]);
+    const [selectedUnit, setSelectedUnit] = useState(null);
     const [selectedUnitId, setSelectedUnitId] = useState('all');
+    const [isLoading, setIsLoading] = useState(true);
 
-    const stats = useMemo(() => {
-        const totalAnimals = units.reduce((acc, u) => acc + u.animales, 0);
-        const totalSpecies = new Set(units.map(u => u.especie)).size;
-        return {
-            totalUnits: units.length,
-            totalAnimals,
-            totalSpecies,
-            avgConsanguinity: (units.reduce((acc, u) => acc + u.consanguinidad, 0) / units.length).toFixed(3)
-        };
-    }, []);
+    const BASE_URL = 'http://localhost:8000/api';
 
-    const selectedUnit = useMemo(() => {
-        if (selectedUnitId === 'all') return null;
-        return units.find(u => u.id === parseInt(selectedUnitId));
+    const fetchStats = async () => {
+        setIsLoading(true);
+        try {
+            const response = await fetch(`${BASE_URL}/unidades-produccion/stats/?unit_id=${selectedUnitId}`);
+            const data = await response.json();
+
+            setStats(data.global);
+            setUnits(data.units);
+            setSelectedUnit(data.selectedUnit);
+        } catch (error) {
+            console.error('Error fetching dashboard stats:', error);
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    React.useEffect(() => {
+        fetchStats();
     }, [selectedUnitId]);
+
+    if (isLoading) {
+        return (
+            <div className="flex h-[60vh] items-center justify-center">
+                <div className="text-slate-400 font-bold animate-pulse">Cargando estadísticas...</div>
+            </div>
+        );
+    }
 
     return (
         <div className="space-y-8 animate-fadeIn">

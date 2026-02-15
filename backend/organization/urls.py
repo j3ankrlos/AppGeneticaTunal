@@ -15,7 +15,7 @@ router.register(r'empresas', EmpresaViewSet)
 router.register(r'especies', EspecieViewSet)
 router.register(r'sistemas-produccion', SistemaProduccionViewSet)
 router.register(r'unidades-produccion', UnidadProduccionViewSet)
-router.register(r'animales', AnimalViewSet)
+router.register(r'animales', AnimalViewSet, basename='animal')
 router.register(r'razas', RazaViewSet)
 
 urlpatterns = [

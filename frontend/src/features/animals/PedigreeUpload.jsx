@@ -200,6 +200,10 @@ const PedigreeUpload = () => {
                                     <span className="text-slate-400">Actualizados</span>
                                     <span className="font-bold text-blue-400 text-lg">{uploadStats.updated}</span>
                                 </div>
+                                <div className="flex justify-between p-4 bg-slate-800 rounded-lg">
+                                    <span className="text-slate-400">Pasaron a Descarte</span>
+                                    <span className="font-bold text-amber-500 text-lg">{uploadStats.deactivated || 0}</span>
+                                </div>
                                 {uploadStats.errors?.length > 0 && (
                                     <div className="mt-4 p-4 bg-rose-500/10 border border-rose-500/20 rounded-lg">
                                         <h4 className="font-bold text-rose-400 mb-2 flex items-center">
@@ -235,20 +239,22 @@ const PedigreeUpload = () => {
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-800">
-                                            <tr><td className="p-2 font-mono">IdAnimal</td><td className="p-2 text-slate-400">Identificador único (Requerido)</td></tr>
-                                            <tr><td className="p-2 font-mono">Raza</td><td className="p-2 text-slate-400">Nombre de la raza</td></tr>
-                                            <tr><td className="p-2 font-mono">Sexo</td><td className="p-2 text-slate-400">'M' o 'H'</td></tr>
-                                            <tr><td className="p-2 font-mono">FechaNacimiento</td><td className="p-2 text-slate-400">YYYY-MM-DD</td></tr>
-                                            <tr><td className="p-2 font-mono">IdPadre</td><td className="p-2 text-slate-400">Identificador del padre</td></tr>
+                                            <tr><td className="p-2 font-mono">IdAnimal</td><td className="p-2 text-slate-400">Identificador único <span className="text-rose-500 font-bold">(Obligatorio)</span></td></tr>
+                                            <tr><td className="p-2 font-mono">Raza</td><td className="p-2 text-slate-400">Nombre de la raza <span className="text-rose-500 font-bold">(Obligatorio)</span></td></tr>
+                                            <tr><td className="p-2 font-mono">ComposicionRacial</td><td className="p-2 text-slate-400">Porcentaje racial (Ej: 100% Holstein)</td></tr>
+                                            <tr><td className="p-2 font-mono">Sexo</td><td className="p-2 text-slate-400">'M' (Macho) o 'H' (Hembra) <span className="text-rose-500 font-bold">(Obligatorio)</span></td></tr>
+                                            <tr><td className="p-2 font-mono">FechaNacimiento</td><td className="p-2 text-slate-400">Formato YYYY-MM-DD <span className="text-rose-500 font-bold">(Obligatorio)</span></td></tr>
+                                            <tr><td className="p-2 font-mono">IdPadre</td><td className="p-2 text-slate-400">ID del padre (Vacío si no existe) <span className="text-rose-500 font-bold">(Obligatorio)</span></td></tr>
                                             <tr><td className="p-2 font-mono">RazaPadre</td><td className="p-2 text-slate-400">Raza del padre (Informativo)</td></tr>
-                                            <tr><td className="p-2 font-mono">IdMadre</td><td className="p-2 text-slate-400">Identificador de la madre</td></tr>
+                                            <tr><td className="p-2 font-mono">IdMadre</td><td className="p-2 text-slate-400">ID de la madre (Vacía si no existe) <span className="text-rose-500 font-bold">(Obligatorio)</span></td></tr>
                                             <tr><td className="p-2 font-mono">RazaMadre</td><td className="p-2 text-slate-400">Raza de la madre (Informativo)</td></tr>
-                                            <tr><td className="p-2 font-mono">Especie</td><td className="p-2 text-slate-400">Ej: Bovina, Porcina (Opcional)</td></tr>
-                                            <tr><td className="p-2 font-mono">UnidadProduccion</td><td className="p-2 text-slate-400">Nombre de la unidad</td></tr>
-                                            <tr><td className="p-2 font-mono">Piara</td><td className="p-2 text-slate-400">Grupo o lote</td></tr>
-                                            <tr><td className="p-2 font-mono">Ubicacion</td><td className="p-2 text-slate-400">Corral específico</td></tr>
-                                            <tr><td className="p-2 font-mono">Consanguinidad</td><td className="p-2 text-slate-400">Decimal (0.0 - 1.0)</td></tr>
-                                            <tr><td className="p-2 font-mono">Estatus</td><td className="p-2 text-slate-400">Activo, Inactivo, Vendido, Muerto</td></tr>
+                                            <tr><td className="p-2 font-mono">Especie</td><td className="p-2 text-slate-400">Ej: Bovina, Porcina, Avícola <span className="text-rose-500 font-bold">(Obligatorio)</span></td></tr>
+                                            <tr><td className="p-2 font-mono">UnidadProduccion</td><td className="p-2 text-slate-400">Nombre de la unidad de origen <span className="text-rose-500 font-bold">(Obligatorio)</span></td></tr>
+                                            <tr><td className="p-2 font-mono">Piara</td><td className="p-2 text-slate-400">Grupo o lote asignado</td></tr>
+                                            <tr><td className="p-2 font-mono">Ubicación</td><td className="p-2 text-slate-400">Corral o ubicación física</td></tr>
+                                            <tr><td className="p-2 font-mono">consnguinidad</td><td className="p-2 text-slate-400">Coeficiente decimal (0.0 - 1.0)</td></tr>
+                                            <tr><td className="p-2 font-mono">Estado</td><td className="p-2 text-slate-400">Estado reproductivo o nota adicional</td></tr>
+                                            <tr><td className="p-2 font-mono">Estatus</td><td className="p-2 text-slate-400">Activo, Inactivo, Vendido, Muerto <span className="text-rose-500 font-bold">(Obligatorio)</span></td></tr>
                                         </tbody>
                                     </table>
                                 </div>

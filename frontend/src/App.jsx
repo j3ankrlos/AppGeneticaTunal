@@ -10,13 +10,22 @@ import RoleManagement from './features/authentication/RoleManagement';
 import AnimalManagement from './features/animals/AnimalManagement';
 import PedigreeUpload from './features/animals/PedigreeUpload';
 import BreedRegistration from './features/organization/BreedRegistration';
+import Login from './features/authentication/Login';
+import InbreedingReport from './features/genetics/InbreedingReport';
+import BreedCompositionReport from './features/genetics/BreedCompositionReport';
 
 /**
  * App Component
  * Entry point that manages the main navigation state (Dashboard vs Config).
  */
 function App() {
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [currentPath, setCurrentPath] = useState('dashboard');
+
+  const handleLogout = () => {
+    setIsAuthenticated(false);
+    setCurrentPath('dashboard'); // Reset path on logout
+  };
 
   const renderContent = () => {
     switch (currentPath) {
@@ -40,13 +49,21 @@ function App() {
         return <PedigreeUpload />;
       case 'registro-raza':
         return <BreedRegistration />;
+      case 'reporte-consanguinidad':
+        return <InbreedingReport />;
+      case 'reporte-composicion':
+        return <BreedCompositionReport />;
       default:
         return <Dashboard />;
     }
   };
 
+  if (!isAuthenticated) {
+    return <Login onLogin={() => setIsAuthenticated(true)} />;
+  }
+
   return (
-    <Layout onNavigate={setCurrentPath} currentPath={currentPath}>
+    <Layout onNavigate={setCurrentPath} currentPath={currentPath} onLogout={handleLogout}>
       <header className="mb-8">
         <div className="flex items-center space-x-2 text-xs font-bold text-emerald-500 uppercase tracking-widest mb-2">
           <div className="h-1 w-8 bg-emerald-500 rounded-full"></div>
@@ -63,7 +80,9 @@ function App() {
                         currentPath === 'registro-raza' ? 'Gestión de Razas' :
                           currentPath === 'lista-usuarios' ? 'Gestión de Usuarios' :
                             currentPath === 'roles-permisos' ? 'Roles y Permisos' :
-                              'Panel de Control'}
+                              currentPath === 'reporte-consanguinidad' ? 'Análisis de Consanguinidad' :
+                                currentPath === 'reporte-composicion' ? 'Composición Racial Detallada' :
+                                  'Panel de Control'}
         </h1>
         <p className="text-slate-400 w-full text-sm leading-relaxed">
           {currentPath === 'dashboard'
@@ -86,7 +105,11 @@ function App() {
                             ? 'Defina los niveles de autorización y capacidades para cada perfil de usuario.'
                             : currentPath === 'registro-raza'
                               ? 'Administre el catálogo de razas y su vinculación con las especies productivas.'
-                              : 'Monitoreo en tiempo real de unidades de producción, métricas animales y proyecciones de evaluación genética.'}
+                              : currentPath === 'reporte-consanguinidad'
+                                ? 'Monitoreo de coeficientes de endogamia y riesgos genéticos en la población.'
+                                : currentPath === 'reporte-composicion'
+                                  ? 'Análisis detallado de la pureza racial y cruces basados en genealogía.'
+                                  : 'Monitoreo en tiempo real de unidades de producción, métricas animales y proyecciones de evaluación genética.'}
         </p>
       </header>
 

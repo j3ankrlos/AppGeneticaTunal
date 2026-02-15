@@ -32,9 +32,92 @@ class UnidadProduccionViewSet(viewsets.ModelViewSet):
     queryset = UnidadProduccion.objects.all()
     serializer_class = UnidadProduccionSerializer
 
+    @action(detail=False, methods=['GET'])
+    def stats(self, request):
+        from django.db.models import Count, Avg
+        unit_id = request.query_params.get('unit_id')
+        
+        # Base querysets
+        units_qs = UnidadProduccion.objects.all()
+        animals_qs = Animal.objects.all()
+        
+        if unit_id and unit_id != 'all':
+            animals_qs = animals_qs.filter(unidad_produccion_id=unit_id)
+            selected_unit = units_qs.filter(id=unit_id).first()
+        else:
+            selected_unit = None
+
+        # Calculate metrics
+        total_animals = animals_qs.count()
+        avg_consanguinity = animals_qs.aggregate(Avg('consanguinidad'))['consanguinidad__avg'] or 0.0
+        
+        # Species count (distinct through Raza)
+        total_species = animals_qs.values('raza__especie').distinct().count()
+
+        # Units summary for the dropdown/table
+        units_data = []
+        for u in units_qs:
+            u_animals = u.animales.count()
+            u_avg_c = u.animales.aggregate(Avg('consanguinidad'))['consanguinidad__avg'] or 0.0
+            units_data.append({
+                'id': u.id,
+                'nombre': u.nombre,
+                'especie': u.sistema.especie.nombre,
+                'sistema': u.sistema.nombre,
+                'animales': u_animals,
+                'consanguinidad': float(u_avg_c)
+            })
+
+        return Response({
+            'global': {
+                'totalUnits': units_qs.count(),
+                'totalAnimals': total_animals,
+                'totalSpecies': total_species,
+                'avgConsanguinity': float(avg_consanguinity)
+            },
+            'units': units_data,
+            'selectedUnit': {
+                'id': selected_unit.id,
+                'nombre': selected_unit.nombre,
+                'especie': selected_unit.sistema.especie.nombre,
+                'sistema': selected_unit.sistema.nombre,
+                'animales': total_animals,
+                'consanguinidad': float(avg_consanguinity)
+            } if selected_unit else None
+        })
+
+from rest_framework.pagination import PageNumberPagination
+
+class AnimalPagination(PageNumberPagination):
+    page_size = 50
+    page_size_query_param = 'page_size'
+    max_page_size = 1000
+
 class AnimalViewSet(viewsets.ModelViewSet):
-    queryset = Animal.objects.all()
     serializer_class = AnimalSerializer
+    pagination_class = AnimalPagination
+
+    def get_queryset(self):
+        from django.db.models import Q
+        queryset = Animal.objects.all().order_by('-id')
+        
+        # 1. Unit Filter
+        unidad_id = self.request.query_params.get('unidad_produccion')
+        if unidad_id and unidad_id != 'all':
+            queryset = queryset.filter(unidad_produccion_id=unidad_id)
+            
+        # 2. Smart Search
+        search_query = self.request.query_params.get('search')
+        if search_query:
+            queryset = queryset.filter(
+                Q(id_animal__icontains=search_query) |
+                Q(raza__nombre__icontains=search_query) |
+                Q(raza__especie__nombre__icontains=search_query) |
+                Q(ubicacion__icontains=search_query) |
+                Q(piara__icontains=search_query)
+            )
+            
+        return queryset
 
     @action(detail=False, methods=['POST'])
     def upload_excel(self, request):
@@ -68,8 +151,10 @@ class AnimalViewSet(viewsets.ModelViewSet):
                     yield json.dumps({'status': 'error', 'message': 'El archivo excel está vacío.'}) + '\n'
                     return
 
-                stats = {'total_processed': 0, 'created': 0, 'updated': 0, 'errors': []}
+                stats = {'total_processed': 0, 'created': 0, 'updated': 0, 'deactivated': 0, 'errors': []}
                 idx = {h: headers.index(h) for h in headers}
+                processed_ids = set()
+                involved_units = set()
 
                 # Yield progress info
                 yield json.dumps({'status': 'processing', 'total_rows': total_rows, 'message': f'Iniciando procesamiento de {total_rows} filas...'}) + '\n'
@@ -77,9 +162,11 @@ class AnimalViewSet(viewsets.ModelViewSet):
                 for row_num, row in enumerate(sheet.iter_rows(min_row=2, values_only=True), 1):
                     stats['total_processed'] += 1
                     try:
-                        id_animal = row[idx['IdAnimal']]
+                        id_animal = str(row[idx['IdAnimal']]).strip()
                         if not id_animal: 
                             continue
+
+                        processed_ids.add(id_animal)
 
                         # Progress update every 5 rows or if it's a small file
                         if row_num % 5 == 0 or row_num == total_rows:
@@ -91,8 +178,8 @@ class AnimalViewSet(viewsets.ModelViewSet):
                             }) + '\n'
 
                         # 1. Get/Create Breed
-                        raza_name = row[idx['Raza']] if 'Raza' in idx else 'Desconocida'
-                        specie_name = row[idx['Especie']] if 'Especie' in idx else 'Bovina'
+                        raza_name = str(row[idx['Raza']]).strip() if 'Raza' in idx else 'Desconocida'
+                        specie_name = str(row[idx['Especie']]).strip() if 'Especie' in idx else 'Bovina'
                         
                         especie, _ = Especie.objects.get_or_create(nombre=specie_name)
                         raza, _ = Raza.objects.get_or_create(nombre=raza_name, defaults={'especie': especie})
@@ -100,31 +187,48 @@ class AnimalViewSet(viewsets.ModelViewSet):
                         # 2. Get/Create Unit
                         unidad = None
                         if 'UnidadProduccion' in idx and row[idx['UnidadProduccion']]:
-                            unidad = UnidadProduccion.objects.filter(nombre=row[idx['UnidadProduccion']]).first()
+                            unit_name = str(row[idx['UnidadProduccion']]).strip()
+                            unidad = UnidadProduccion.objects.filter(nombre__iexact=unit_name).first()
+                            if unidad:
+                                involved_units.add(unidad.id)
+                            else:
+                                stats['errors'].append(f"Fila {row_num}: Unidad '{unit_name}' no encontrada. Se cargará sin unidad.")
 
-                        # 3. Create/Update Animal
+                        # 3. Preparation of Animal Data
                         animal_data = {
                             'raza': raza,
                             'sexo': row[idx['Sexo']],
                             'fecha_nacimiento': row[idx['FechaNacimiento']],
                             'unidad_produccion': unidad,
                             'piara': row[idx['Piara']] if 'Piara' in idx else None,
-                            'ubicacion': row[idx['Ubicacion']] if 'Ubicacion' in idx else None,
+                            'ubicacion': row[idx['Ubicación']] if 'Ubicación' in idx else (row[idx['Ubicacion']] if 'Ubicacion' in idx else None),
                             'estatus': row[idx['Estatus']] if 'Estatus' in idx else 'Activo',
-                            'consanguinidad': row[idx['Consanguinidad']] if 'Consanguinidad' in idx else 0.0,
+                            'consanguinidad': row[idx['consnguinidad']] if 'consnguinidad' in idx else (row[idx['Consanguinidad']] if 'Consanguinidad' in idx else 0.0),
+                            'composicion_racial': row[idx['ComposicionRacial']] if 'ComposicionRacial' in idx else None,
+                            'raza_padre': row[idx['RazaPadre']] if 'RazaPadre' in idx else None,
+                            'raza_madre': row[idx['RazaMadre']] if 'RazaMadre' in idx else None,
+                            'estado': row[idx['Estado']] if 'Estado' in idx else None,
                         }
                         
                         animal_data = {k: v for k, v in animal_data.items() if v is not None}
 
-                        obj, created = Animal.objects.update_or_create(
-                            id_animal=id_animal,
-                            defaults=animal_data
-                        )
+                        # 4. Create/Update Logic (Sync Business Rule)
+                        existing_animal = Animal.objects.filter(id_animal=id_animal).first()
                         
-                        if created: stats['created'] += 1
-                        else: stats['updated'] += 1
+                        if not existing_animal:
+                            # New animal: Full registration
+                            obj = Animal.objects.create(id_animal=id_animal, **animal_data)
+                            stats['created'] += 1
+                        else:
+                            # Existing animal: Update only Status, State and Location as requested
+                            if 'estatus' in animal_data: existing_animal.estatus = animal_data['estatus']
+                            if 'estado' in animal_data: existing_animal.estado = animal_data['estado']
+                            if 'ubicacion' in animal_data: existing_animal.ubicacion = animal_data['ubicacion']
+                            existing_animal.save()
+                            obj = existing_animal
+                            stats['updated'] += 1
                         
-                        # 4. Handle Parents
+                        # 5. Handle Parents (Always update links if provided)
                         if 'IdPadre' in idx and row[idx['IdPadre']]:
                             padre = Animal.objects.filter(id_animal=row[idx['IdPadre']]).first()
                             if padre: 
@@ -139,6 +243,16 @@ class AnimalViewSet(viewsets.ModelViewSet):
 
                     except Exception as e:
                         stats['errors'].append(f"Fila {row_num}: {str(e)}")
+
+                # 6. Final Synchronization: Deactivate missing active animals
+                if stats['total_processed'] > 0 and involved_units:
+                    deactivated_qs = Animal.objects.filter(
+                        unidad_produccion_id__in=involved_units,
+                        estatus='Activo'
+                    ).exclude(id_animal__in=processed_ids)
+                    
+                    stats['deactivated'] = deactivated_qs.count()
+                    deactivated_qs.update(estatus='Descarte')
 
                 # Final stats yield
                 yield json.dumps({'status': 'complete', 'stats': stats}) + '\n'

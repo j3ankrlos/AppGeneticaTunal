@@ -21,6 +21,7 @@ class SistemaProduccionSerializer(serializers.ModelSerializer):
 class UnidadProduccionSerializer(serializers.ModelSerializer):
     sistema_nombre = serializers.ReadOnlyField(source='sistema.nombre')
     empresa_nombre = serializers.ReadOnlyField(source='empresa.nombre')
+    especie_nombre = serializers.ReadOnlyField(source='sistema.especie.nombre')
     
     class Meta:
         model = UnidadProduccion
@@ -34,13 +35,11 @@ class RazaSerializer(serializers.ModelSerializer):
         fields = '__all__'
 
 class AnimalSerializer(serializers.ModelSerializer):
-    unidad_nombre = serializers.ReadOnlyField(source='unidad.nombre')
+    unidad_nombre = serializers.ReadOnlyField(source='unidad_produccion.nombre')
     raza_nombre = serializers.ReadOnlyField(source='raza.nombre')
     especie_nombre = serializers.ReadOnlyField(source='raza.especie.nombre')
     padre_id_animal = serializers.ReadOnlyField(source='padre.id_animal')
     madre_id_animal = serializers.ReadOnlyField(source='madre.id_animal')
-    raza_padre = serializers.ReadOnlyField(source='padre.raza.nombre')
-    raza_madre = serializers.ReadOnlyField(source='madre.raza.nombre')
     
     class Meta:
         model = Animal

@@ -11,7 +11,8 @@ import {
     Activity,
     Calendar,
     Dna,
-    Users
+    Users,
+    Search
 } from 'lucide-react';
 
 const AnimalManagement = () => {
@@ -20,6 +21,12 @@ const AnimalManagement = () => {
     const [breeds, setBreeds] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
     const [isEditing, setIsEditing] = useState(false);
+    const [page, setPage] = useState(1);
+    const [totalPages, setTotalPages] = useState(1);
+    const [totalCount, setTotalCount] = useState(0);
+    const [selectedUnitFilter, setSelectedUnitFilter] = useState('all');
+    const [searchTerm, setSearchTerm] = useState('');
+    const [debouncedSearch, setDebouncedSearch] = useState('');
 
     const [currentAnimal, setCurrentAnimal] = useState({
         id_animal: '',
@@ -32,15 +39,20 @@ const AnimalManagement = () => {
         piara: '',
         ubicacion: '',
         estatus: 'Activo',
-        consanguinidad: 0.0
+        consanguinidad: 0.0,
+        composicion_racial: '',
+        raza_padre: '',
+        raza_madre: '',
+        estado: ''
     });
 
     const BASE_URL = 'http://localhost:8000/api';
 
     const fetchData = async () => {
+        setIsLoading(true);
         try {
             const [animalsRes, unitsRes, breedsRes] = await Promise.all([
-                fetch(`${BASE_URL}/animales/`),
+                fetch(`${BASE_URL}/animales/?page=${page}&unidad_produccion=${selectedUnitFilter}&search=${debouncedSearch}`),
                 fetch(`${BASE_URL}/unidades-produccion/`),
                 fetch(`${BASE_URL}/razas/`)
             ]);
@@ -49,9 +61,17 @@ const AnimalManagement = () => {
             const unitsData = await unitsRes.json();
             const breedsData = await breedsRes.json();
 
-            setAnimals(animalsData);
-            setUnits(unitsData);
-            setBreeds(breedsData);
+            // Handle paginated or direct results for all
+            const extractData = (data) => data.results || data;
+
+            setAnimals(extractData(animalsData));
+            if (animalsData.count !== undefined) {
+                setTotalCount(animalsData.count);
+                setTotalPages(Math.ceil(animalsData.count / 50));
+            }
+
+            setUnits(extractData(unitsData));
+            setBreeds(extractData(breedsData));
         } catch (error) {
             console.error('Error fetching data:', error);
         } finally {
@@ -60,8 +80,16 @@ const AnimalManagement = () => {
     };
 
     useEffect(() => {
+        const timer = setTimeout(() => {
+            setDebouncedSearch(searchTerm);
+            setPage(1); // Reset to page 1 on search
+        }, 500);
+        return () => clearTimeout(timer);
+    }, [searchTerm]);
+
+    useEffect(() => {
         fetchData();
-    }, []);
+    }, [page, selectedUnitFilter, debouncedSearch]);
 
     const handleSave = async (e) => {
         e.preventDefault();
@@ -115,7 +143,11 @@ const AnimalManagement = () => {
             piara: animal.piara || '',
             ubicacion: animal.ubicacion || '',
             estatus: animal.estatus,
-            consanguinidad: animal.consanguinidad
+            consanguinidad: animal.consanguinidad,
+            composicion_racial: animal.composicion_racial || '',
+            raza_padre: animal.raza_padre || '',
+            raza_madre: animal.raza_madre || '',
+            estado: animal.estado || ''
         });
         setIsEditing(true);
     };
@@ -132,7 +164,11 @@ const AnimalManagement = () => {
             piara: '',
             ubicacion: '',
             estatus: 'Activo',
-            consanguinidad: 0.0
+            consanguinidad: 0.0,
+            composicion_racial: '',
+            raza_padre: '',
+            raza_madre: '',
+            estado: ''
         });
         setIsEditing(false);
     };
@@ -153,12 +189,57 @@ const AnimalManagement = () => {
                     <p className="text-slate-400 mt-1">Administre el inventario biológico y sus ubicaciones.</p>
                 </div>
                 {!isEditing && (
-                    <button
-                        onClick={() => setIsEditing(true)}
-                        className="bg-emerald-600 hover:bg-emerald-500 text-white px-6 py-2.5 rounded-xl font-bold transition-all shadow-lg shadow-emerald-900/20 flex items-center"
-                    >
-                        <Plus size={20} className="mr-2" /> Registrar Animal
-                    </button>
+                    <div className="flex items-center space-x-4 flex-1 max-w-2xl ml-8">
+                        {/* Smart Search Bar */}
+                        <div className="relative flex-1 group">
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 group-focus-within:text-emerald-500 transition-colors" size={20} />
+                            <input
+                                type="text"
+                                placeholder="Buscar por ID, Raza, Especie o Ubicación..."
+                                value={searchTerm}
+                                onChange={(e) => setSearchTerm(e.target.value)}
+                                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2.5 pl-11 pr-4 text-white placeholder-slate-500 outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500 transition-all shadow-inner"
+                            />
+                            {searchTerm && (
+                                <button
+                                    onClick={() => setSearchTerm('')}
+                                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1 hover:bg-slate-700 rounded-lg text-slate-400 transition-colors"
+                                >
+                                    <X size={14} />
+                                </button>
+                            )}
+                        </div>
+
+                        <div className="flex items-center bg-slate-800 rounded-xl px-4 border border-slate-700 focus-within:ring-2 focus-within:ring-emerald-500 transition-all shadow-inner">
+                            <MapPin size={18} className="text-slate-500 mr-2" />
+                            <select
+                                value={selectedUnitFilter}
+                                onChange={(e) => {
+                                    setSelectedUnitFilter(e.target.value);
+                                    setPage(1);
+                                }}
+                                className="bg-slate-800 py-2.5 text-white outline-none min-w-[200px] cursor-pointer"
+                            >
+                                <option value="all" className="bg-slate-800 text-white">Todas las Unidades</option>
+                                {units.map(unit => (
+                                    <option key={unit.id} value={unit.id} className="bg-slate-800 text-white">
+                                        {unit.nombre}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        <button
+                            onClick={() => {
+                                setIsEditing(true);
+                                if (selectedUnitFilter !== 'all') {
+                                    setCurrentAnimal(prev => ({ ...prev, unidad_produccion: selectedUnitFilter }));
+                                }
+                            }}
+                            className="bg-emerald-600 hover:bg-emerald-500 text-white px-6 py-2.5 rounded-xl font-bold transition-all shadow-lg shadow-emerald-900/20 flex items-center"
+                        >
+                            <Plus size={20} className="mr-2" /> Registrar Animal
+                        </button>
+                    </div>
                 )}
             </div>
 
@@ -174,7 +255,7 @@ const AnimalManagement = () => {
                             {/* Basic Info */}
                             <div className="space-y-2">
                                 <label className="text-xs font-bold text-slate-500 uppercase flex items-center">
-                                    <Info size={14} className="mr-2" /> Id Animal
+                                    <Info size={14} className="mr-2" /> Id Animal <span className="text-rose-500 ml-1">*</span>
                                 </label>
                                 <input
                                     required
@@ -186,29 +267,44 @@ const AnimalManagement = () => {
                                 />
                             </div>
 
-                            <div className="space-y-2">
-                                <label className="text-xs font-bold text-slate-500 uppercase flex items-center">
-                                    <Dna size={14} className="mr-2" /> Raza
-                                </label>
-                                <select
-                                    required
-                                    value={currentAnimal.raza}
-                                    onChange={(e) => setCurrentAnimal({ ...currentAnimal, raza: e.target.value })}
-                                    className="w-full p-2.5 bg-slate-800 border border-slate-700 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-slate-200"
-                                >
-                                    <option value="">Seleccione Raza</option>
-                                    {breeds.map(breed => (
-                                        <option key={breed.id} value={breed.id}>{breed.nombre} ({breed.especie_nombre})</option>
-                                    ))}
-                                </select>
+                            <div className="grid grid-cols-2 gap-3">
+                                <div className="space-y-2">
+                                    <label className="text-xs font-bold text-slate-500 uppercase flex items-center">
+                                        <Dna size={14} className="mr-2" /> Raza <span className="text-rose-500 ml-1">*</span>
+                                    </label>
+                                    <select
+                                        required
+                                        value={currentAnimal.raza}
+                                        onChange={(e) => setCurrentAnimal({ ...currentAnimal, raza: e.target.value })}
+                                        className="w-full p-2.5 bg-slate-800 border border-slate-700 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-slate-200"
+                                    >
+                                        <option value="">Seleccione Raza</option>
+                                        {breeds.map(breed => (
+                                            <option key={breed.id} value={breed.id}>{breed.nombre}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div className="space-y-2">
+                                    <label className="text-xs font-bold text-slate-500 uppercase flex items-center">
+                                        <Info size={14} className="mr-2" /> Comp. Racial
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={currentAnimal.composicion_racial}
+                                        onChange={(e) => setCurrentAnimal({ ...currentAnimal, composicion_racial: e.target.value })}
+                                        className="w-full p-2.5 bg-slate-800 border border-slate-700 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-slate-200"
+                                        placeholder="Ej: 50% Holstein"
+                                    />
+                                </div>
                             </div>
 
                             <div className="grid grid-cols-2 gap-3">
                                 <div className="space-y-2">
                                     <label className="text-xs font-bold text-slate-500 uppercase flex items-center">
-                                        <Activity size={14} className="mr-2" /> Sexo
+                                        <Activity size={14} className="mr-2" /> Sexo <span className="text-rose-500 ml-1">*</span>
                                     </label>
                                     <select
+                                        required
                                         value={currentAnimal.sexo}
                                         onChange={(e) => setCurrentAnimal({ ...currentAnimal, sexo: e.target.value })}
                                         className="w-full p-2.5 bg-slate-800 border border-slate-700 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-slate-200"
@@ -219,9 +315,10 @@ const AnimalManagement = () => {
                                 </div>
                                 <div className="space-y-2">
                                     <label className="text-xs font-bold text-slate-500 uppercase flex items-center">
-                                        <Activity size={14} className="mr-2" /> Estatus
+                                        <Activity size={14} className="mr-2" /> Estatus <span className="text-rose-500 ml-1">*</span>
                                     </label>
                                     <select
+                                        required
                                         value={currentAnimal.estatus}
                                         onChange={(e) => setCurrentAnimal({ ...currentAnimal, estatus: e.target.value })}
                                         className="w-full p-2.5 bg-slate-800 border border-slate-700 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-slate-200"
@@ -234,49 +331,95 @@ const AnimalManagement = () => {
                                 </div>
                             </div>
 
-                            <div className="space-y-2">
-                                <label className="text-xs font-bold text-slate-500 uppercase flex items-center">
-                                    <Calendar size={14} className="mr-2" /> Fecha Nacimiento
-                                </label>
-                                <input
-                                    type="date"
-                                    value={currentAnimal.fecha_nacimiento}
-                                    onChange={(e) => setCurrentAnimal({ ...currentAnimal, fecha_nacimiento: e.target.value })}
-                                    className="w-full p-2.5 bg-slate-800 border border-slate-700 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-slate-200"
-                                />
-                            </div>
-
-                            {/* Parents */}
-                            <div className="grid grid-cols-2 gap-3 border-t border-slate-800 pt-3">
+                            <div className="grid grid-cols-2 gap-3">
                                 <div className="space-y-2">
                                     <label className="text-xs font-bold text-slate-500 uppercase flex items-center">
-                                        <Users size={14} className="mr-2" /> Padre
+                                        <Calendar size={14} className="mr-2" /> F. Nacimiento <span className="text-rose-500 ml-1">*</span>
                                     </label>
-                                    <select
-                                        value={currentAnimal.padre || ''}
-                                        onChange={(e) => setCurrentAnimal({ ...currentAnimal, padre: e.target.value || null })}
-                                        className="w-full p-2.5 bg-slate-800 border border-slate-700 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-slate-200"
-                                    >
-                                        <option value="">Desconocido</option>
-                                        {potentialFathers.map(p => (
-                                            <option key={p.id} value={p.id}>{p.id_animal}</option>
-                                        ))}
-                                    </select>
+                                    <input
+                                        required
+                                        type="date"
+                                        value={currentAnimal.fecha_nacimiento}
+                                        onChange={(e) => setCurrentAnimal({ ...currentAnimal, fecha_nacimiento: e.target.value })}
+                                        className="w-full p-2.5 bg-slate-800 border border-slate-700 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-slate-100"
+                                    />
                                 </div>
                                 <div className="space-y-2">
                                     <label className="text-xs font-bold text-slate-500 uppercase flex items-center">
-                                        <Users size={14} className="mr-2" /> Madre
+                                        <Activity size={14} className="mr-2" /> Estado
                                     </label>
-                                    <select
-                                        value={currentAnimal.madre || ''}
-                                        onChange={(e) => setCurrentAnimal({ ...currentAnimal, madre: e.target.value || null })}
+                                    <input
+                                        type="text"
+                                        value={currentAnimal.estado}
+                                        onChange={(e) => setCurrentAnimal({ ...currentAnimal, estado: e.target.value })}
                                         className="w-full p-2.5 bg-slate-800 border border-slate-700 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-slate-200"
-                                    >
-                                        <option value="">Desconocida</option>
-                                        {potentialMothers.map(m => (
-                                            <option key={m.id} value={m.id}>{m.id_animal}</option>
-                                        ))}
-                                    </select>
+                                        placeholder="Ej: Gestación"
+                                    />
+                                </div>
+                            </div>
+
+                            {/* Parents */}
+                            <div className="space-y-4 border-t border-slate-800 pt-4">
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div className="space-y-2">
+                                        <label className="text-xs font-bold text-slate-500 uppercase flex items-center">
+                                            <Users size={14} className="mr-2" /> Id Padre <span className="text-rose-500 ml-1">*</span>
+                                        </label>
+                                        <select
+                                            required
+                                            value={currentAnimal.padre || ''}
+                                            onChange={(e) => setCurrentAnimal({ ...currentAnimal, padre: e.target.value || null })}
+                                            className="w-full p-2.5 bg-slate-800 border border-slate-700 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-slate-200"
+                                        >
+                                            <option value="">Desconocido</option>
+                                            {potentialFathers.map(p => (
+                                                <option key={p.id} value={p.id}>{p.id_animal}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div className="space-y-2">
+                                        <label className="text-xs font-bold text-slate-500 uppercase flex items-center">
+                                            Raza Padre
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={currentAnimal.raza_padre}
+                                            onChange={(e) => setCurrentAnimal({ ...currentAnimal, raza_padre: e.target.value })}
+                                            className="w-full p-2.5 bg-slate-800 border border-slate-700 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-slate-200"
+                                            placeholder="Raza externa"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div className="space-y-2">
+                                        <label className="text-xs font-bold text-slate-500 uppercase flex items-center">
+                                            <Users size={14} className="mr-2" /> Id Madre <span className="text-rose-500 ml-1">*</span>
+                                        </label>
+                                        <select
+                                            required
+                                            value={currentAnimal.madre || ''}
+                                            onChange={(e) => setCurrentAnimal({ ...currentAnimal, madre: e.target.value || null })}
+                                            className="w-full p-2.5 bg-slate-800 border border-slate-700 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-slate-200"
+                                        >
+                                            <option value="">Desconocida</option>
+                                            {potentialMothers.map(m => (
+                                                <option key={m.id} value={m.id}>{m.id_animal}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div className="space-y-2">
+                                        <label className="text-xs font-bold text-slate-500 uppercase flex items-center">
+                                            Raza Madre
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={currentAnimal.raza_madre}
+                                            onChange={(e) => setCurrentAnimal({ ...currentAnimal, raza_madre: e.target.value })}
+                                            className="w-full p-2.5 bg-slate-800 border border-slate-700 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-slate-200"
+                                            placeholder="Raza externa"
+                                        />
+                                    </div>
                                 </div>
                             </div>
 
@@ -356,10 +499,27 @@ const AnimalManagement = () => {
 
                 {/* List Section */}
                 <div className={`${isEditing ? 'xl:col-span-3' : 'xl:col-span-4'} bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl`}>
-                    <div className="p-6 border-b border-slate-800 bg-slate-800/30">
+                    <div className="p-6 border-b border-slate-800 bg-slate-800/30 flex justify-between items-center">
                         <h3 className="font-bold text-white flex items-center">
-                            Inventario Biológico
+                            Inventario Biológico ({totalCount} registros)
                         </h3>
+                        <div className="flex items-center space-x-2">
+                            <button
+                                disabled={page === 1}
+                                onClick={() => setPage(p => Math.max(1, p - 1))}
+                                className="px-3 py-1 bg-slate-800 text-slate-300 rounded disabled:opacity-30 hover:bg-slate-700 transition-colors"
+                            >
+                                Anterior
+                            </button>
+                            <span className="text-sm text-slate-400">Página {page} de {totalPages}</span>
+                            <button
+                                disabled={page === totalPages}
+                                onClick={() => setPage(p => p + 1)}
+                                className="px-3 py-1 bg-slate-800 text-slate-300 rounded disabled:opacity-30 hover:bg-slate-700 transition-colors"
+                            >
+                                Siguiente
+                            </button>
+                        </div>
                     </div>
                     <div className="p-0 overflow-x-auto">
                         {isLoading ? (
@@ -368,57 +528,47 @@ const AnimalManagement = () => {
                             <table className="w-full text-left border-separate border-spacing-0">
                                 <thead>
                                     <tr className="bg-slate-800/50">
-                                        <th className="p-4 text-xs font-bold text-slate-500 uppercase tracking-widest border-b border-slate-800">IdAnimal</th>
-                                        <th className="p-4 text-xs font-bold text-slate-500 uppercase tracking-widest border-b border-slate-800">Raza</th>
-                                        <th className="p-4 text-xs font-bold text-slate-500 uppercase tracking-widest border-b border-slate-800">Sexo</th>
-                                        <th className="p-4 text-xs font-bold text-slate-500 uppercase tracking-widest border-b border-slate-800">F. Nacim.</th>
-                                        <th className="p-4 text-xs font-bold text-slate-500 uppercase tracking-widest border-b border-slate-800">IdPadre</th>
-                                        <th className="p-4 text-xs font-bold text-slate-500 uppercase tracking-widest border-b border-slate-800">RazaPadre</th>
-                                        <th className="p-4 text-xs font-bold text-slate-500 uppercase tracking-widest border-b border-slate-800">IdMadre</th>
-                                        <th className="p-4 text-xs font-bold text-slate-500 uppercase tracking-widest border-b border-slate-800">RazaMadre</th>
-                                        <th className="p-4 text-xs font-bold text-slate-500 uppercase tracking-widest border-b border-slate-800">Especie</th>
-                                        <th className="p-4 text-xs font-bold text-slate-500 uppercase tracking-widest border-b border-slate-800">Unidad</th>
-                                        <th className="p-4 text-xs font-bold text-slate-500 uppercase tracking-widest border-b border-slate-800">Piara</th>
-                                        <th className="p-4 text-xs font-bold text-slate-500 uppercase tracking-widest border-b border-slate-800">Ubicación</th>
-                                        <th className="p-4 text-xs font-bold text-slate-500 uppercase tracking-widest border-b border-slate-800">Consang.</th>
-                                        <th className="p-4 text-xs font-bold text-slate-500 uppercase tracking-widest border-b border-slate-800">Estatus</th>
-                                        <th className="p-4 text-xs font-bold text-slate-500 uppercase tracking-widest border-b border-slate-800 text-right">Acciones</th>
+                                        <th className="p-4 text-[10px] font-bold text-slate-500 uppercase tracking-widest border-b border-slate-800">ID Animal</th>
+                                        <th className="p-4 text-[10px] font-bold text-slate-500 uppercase tracking-widest border-b border-slate-800">Raza / Comp.</th>
+                                        <th className="p-4 text-[10px] font-bold text-slate-500 uppercase tracking-widest border-b border-slate-800">Especie</th>
+                                        <th className="p-4 text-[10px] font-bold text-slate-500 uppercase tracking-widest border-b border-slate-800">Estado</th>
+                                        <th className="p-4 text-[10px] font-bold text-slate-500 uppercase tracking-widest border-b border-slate-800">Ubicación</th>
+                                        <th className="p-4 text-[10px] font-bold text-slate-500 uppercase tracking-widest border-b border-slate-800">Consang.</th>
+                                        <th className="p-4 text-[10px] font-bold text-slate-500 uppercase tracking-widest border-b border-slate-800">Estatus</th>
+                                        <th className="p-4 text-[10px] font-bold text-slate-500 uppercase tracking-widest border-b border-slate-800 text-right">Acciones</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-800/50">
                                     {animals.map((animal) => (
                                         <tr key={animal.id} className="group hover:bg-slate-800/30 transition-all">
-                                            <td className="p-4 font-bold text-slate-100">{animal.id_animal}</td>
-                                            <td className="p-4 text-sm text-slate-300">{animal.raza_nombre}</td>
                                             <td className="p-4">
-                                                <span className={`px-2 py-1 rounded text-xs font-bold uppercase tracking-wider ${animal.sexo === 'M'
-                                                    ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20'
-                                                    : 'bg-pink-500/10 text-pink-400 border border-pink-500/20'
-                                                    }`}>
-                                                    {animal.sexo}
-                                                </span>
+                                                <div className="font-bold text-slate-100">{animal.id_animal}</div>
+                                                <div className="text-[10px] text-slate-500 font-mono uppercase">{animal.sexo === 'M' ? 'Macho' : 'Hembra'}</div>
                                             </td>
-                                            <td className="p-4 text-sm text-slate-400">{animal.fecha_nacimiento || 'N/A'}</td>
-
-                                            <td className="p-4 text-sm text-slate-400">{animal.padre_id_animal || '-'}</td>
-                                            <td className="p-4 text-sm text-slate-400">{animal.raza_padre || '-'}</td>
-
-                                            <td className="p-4 text-sm text-slate-400">{animal.madre_id_animal || '-'}</td>
-                                            <td className="p-4 text-sm text-slate-400">{animal.raza_madre || '-'}</td>
-
+                                            <td className="p-4">
+                                                <div className="text-sm text-slate-300 font-medium">{animal.raza_nombre}</div>
+                                                {animal.composicion_racial && (
+                                                    <div className="text-[10px] text-emerald-500/80 font-bold">{animal.composicion_racial}</div>
+                                                )}
+                                            </td>
                                             <td className="p-4 text-sm text-slate-400">{animal.especie_nombre || '-'}</td>
-                                            <td className="p-4 text-sm text-slate-300">{animal.unidad_nombre}</td>
-                                            <td className="p-4 text-sm text-slate-400">{animal.piara || '-'}</td>
-                                            <td className="p-4 text-sm text-slate-400">{animal.ubicacion || '-'}</td>
+                                            <td className="p-4">
+                                                <span className="text-xs text-slate-300">{animal.estado || '-'}</span>
+                                            </td>
+                                            <td className="p-4 text-xs text-slate-400">
+                                                <div className="font-medium text-slate-300">{animal.unidad_nombre}</div>
+                                                <div className="text-[10px] opacity-60 italic">{animal.ubicacion || 'Sin corral'}</div>
+                                            </td>
 
-                                            <td className="p-4 text-sm text-slate-400 font-mono">
-                                                {animal.consanguinidad > 0 ? Number(animal.consanguinidad).toFixed(4) : '0.000'}
+                                            <td className="p-4 text-xs text-slate-400 font-mono">
+                                                {animal.consanguinidad > 0 ? Number(animal.consanguinidad).toFixed(4) : '0.0000'}
                                             </td>
 
                                             <td className="p-4">
-                                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${animal.estatus === 'Activo' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' :
+                                                <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase border ${animal.estatus === 'Activo' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' :
                                                     animal.estatus === 'Muerto' ? 'bg-slate-700 text-slate-400 border-slate-600' :
-                                                        'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                                                        animal.estatus === 'Descarte' ? 'bg-amber-500/10 text-amber-400 border-amber-500/20' :
+                                                            'bg-slate-500/10 text-slate-400 border-slate-500/20'
                                                     }`}>
                                                     {animal.estatus}
                                                 </span>
@@ -429,13 +579,13 @@ const AnimalManagement = () => {
                                                         onClick={() => startEdit(animal)}
                                                         className="p-2 bg-blue-500/10 text-blue-400 hover:bg-blue-500 hover:text-white rounded-lg transition-all border border-blue-500/20"
                                                     >
-                                                        <Edit2 size={16} />
+                                                        <Edit2 size={14} />
                                                     </button>
                                                     <button
                                                         onClick={() => handleDelete(animal.id)}
                                                         className="p-2 bg-rose-500/10 text-rose-400 hover:bg-rose-500 hover:text-white rounded-lg transition-all border border-rose-500/20"
                                                     >
-                                                        <Trash2 size={16} />
+                                                        <Trash2 size={14} />
                                                     </button>
                                                 </div>
                                             </td>
