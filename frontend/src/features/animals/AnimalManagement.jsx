@@ -12,7 +12,9 @@ import {
     Calendar,
     Dna,
     Users,
-    Search
+    Search,
+    FileSpreadsheet,
+    FileText
 } from 'lucide-react';
 
 const AnimalManagement = () => {
@@ -27,6 +29,8 @@ const AnimalManagement = () => {
     const [selectedUnitFilter, setSelectedUnitFilter] = useState('all');
     const [searchTerm, setSearchTerm] = useState('');
     const [debouncedSearch, setDebouncedSearch] = useState('');
+    const [showUpload, setShowUpload] = useState(false); // Added for mass upload functionality
+    const [isModalOpen, setIsModalOpen] = useState(false); // Added for new animal modal functionality
 
     const [currentAnimal, setCurrentAnimal] = useState({
         id_animal: '',
@@ -130,6 +134,16 @@ const AnimalManagement = () => {
         }
     };
 
+    const handleExport = (format) => {
+        const queryParams = new URLSearchParams({
+            unidad_produccion: selectedUnitFilter,
+            search: debouncedSearch
+        }).toString();
+
+        const url = `${BASE_URL}/animales/export_${format}/?${queryParams}`;
+        window.open(url, '_blank');
+    };
+
     const startEdit = (animal) => {
         setCurrentAnimal({
             id: animal.id,
@@ -180,22 +194,15 @@ const AnimalManagement = () => {
     return (
         <div className="space-y-8 animate-fadeIn">
             {/* Header Section */}
-            <div className="bg-slate-900 border border-slate-800 p-8 rounded-2xl shadow-xl flex justify-between items-center">
-                <div>
-                    <h2 className="text-2xl font-bold text-white flex items-center">
-                        <Tractor className="mr-3 text-emerald-400" size={28} />
-                        Gestión de Animales
-                    </h2>
-                    <p className="text-slate-400 mt-1">Administre el inventario biológico y sus ubicaciones.</p>
-                </div>
-                {!isEditing && (
-                    <div className="flex items-center space-x-4 flex-1 max-w-2xl ml-8">
+            {!isEditing && (
+                <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-xl flex flex-wrap items-center gap-6 w-full justify-between">
+                    <div className="flex flex-1 items-center gap-4 min-w-[300px]">
                         {/* Smart Search Bar */}
-                        <div className="relative flex-1 group">
+                        <div className="relative flex-1 group max-w-md">
                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 group-focus-within:text-emerald-500 transition-colors" size={20} />
                             <input
                                 type="text"
-                                placeholder="Buscar por ID, Raza, Especie o Ubicación..."
+                                placeholder="ID, Raza, Especie..."
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
                                 className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2.5 pl-11 pr-4 text-white placeholder-slate-500 outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500 transition-all shadow-inner"
@@ -220,14 +227,36 @@ const AnimalManagement = () => {
                                 }}
                                 className="bg-slate-800 py-2.5 text-white outline-none min-w-[200px] cursor-pointer"
                             >
-                                <option value="all" className="bg-slate-800 text-white">Todas las Unidades</option>
+                                <option value="all">Todas las Unidades</option>
                                 {units.map(unit => (
-                                    <option key={unit.id} value={unit.id} className="bg-slate-800 text-white">
-                                        {unit.nombre}
+                                    <option key={unit.id} value={unit.id}>
+                                        {unit.nombre} {unit.especie_nombre ? `(${unit.especie_nombre})` : ''}
                                     </option>
                                 ))}
                             </select>
                         </div>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-2 mr-2">
+                            <button
+                                onClick={() => handleExport('excel')}
+                                className="flex items-center space-x-2 px-4 py-2 bg-slate-800 text-emerald-500 rounded-xl hover:bg-slate-700 transition-all text-sm font-bold border border-slate-700 shadow-lg"
+                                title="Exportar a Excel"
+                            >
+                                <FileSpreadsheet size={18} />
+                                <span className="hidden lg:inline">Excel</span>
+                            </button>
+                            <button
+                                onClick={() => handleExport('pdf')}
+                                className="flex items-center space-x-2 px-4 py-2 bg-slate-800 text-rose-500 rounded-xl hover:bg-slate-700 transition-all text-sm font-bold border border-slate-700 shadow-lg"
+                                title="Exportar a PDF"
+                            >
+                                <FileText size={18} />
+                                <span className="hidden lg:inline">PDF</span>
+                            </button>
+                        </div>
+
                         <button
                             onClick={() => {
                                 setIsEditing(true);
@@ -235,13 +264,14 @@ const AnimalManagement = () => {
                                     setCurrentAnimal(prev => ({ ...prev, unidad_produccion: selectedUnitFilter }));
                                 }
                             }}
-                            className="bg-emerald-600 hover:bg-emerald-500 text-white px-6 py-2.5 rounded-xl font-bold transition-all shadow-lg shadow-emerald-900/20 flex items-center"
+                            className="flex items-center space-x-2 px-6 py-2.5 bg-emerald-600 text-white rounded-xl hover:bg-emerald-500 transition-all text-sm font-bold shadow-lg shadow-emerald-900/40"
                         >
-                            <Plus size={20} className="mr-2" /> Registrar Animal
+                            <Plus size={18} />
+                            <span>Nuevo Animal</span>
                         </button>
                     </div>
-                )}
-            </div>
+                </div>
+            )}
 
             <div className="grid grid-cols-1 xl:grid-cols-4 gap-8">
                 {/* Form Section */}
@@ -605,7 +635,7 @@ const AnimalManagement = () => {
                     </div>
                 </div>
             </div>
-        </div>
+        </div >
     );
 };
 

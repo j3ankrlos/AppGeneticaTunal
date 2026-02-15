@@ -2,6 +2,10 @@ from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 import openpyxl
+from django.http import FileResponse, StreamingHttpResponse
+import io
+import json
+import time
 from .models import Empresa, Especie, SistemaProduccion, UnidadProduccion, Animal, Raza
 from .serializers import (
     EmpresaSerializer, 
@@ -261,3 +265,95 @@ class AnimalViewSet(viewsets.ModelViewSet):
                 yield json.dumps({'status': 'error', 'message': str(e)}) + '\n'
 
         return StreamingHttpResponse(progress_generator(), content_type='application/x-ndjson')
+
+    @action(detail=False, methods=['GET'])
+    def export_excel(self, request):
+        queryset = self.get_queryset()
+        
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "Inventario Animal"
+        
+        headers = [
+            'ID Animal', 'Raza', 'Especie', 'Sexo', 'Fecha Nacimiento', 
+            'Unidad de Producción', 'Ubicación', 'Estatus', 'Estado', 
+            'Comp. Racial', 'Consanguinidad'
+        ]
+        ws.append(headers)
+        
+        for animal in queryset:
+            ws.append([
+                animal.id_animal,
+                animal.raza.nombre if animal.raza else '',
+                animal.raza.especie.nombre if animal.raza and animal.raza.especie else '',
+                animal.sexo,
+                animal.fecha_nacimiento.strftime('%Y-%m-%d') if animal.fecha_nacimiento else '',
+                animal.unidad_produccion.nombre if animal.unidad_produccion else '',
+                animal.ubicacion or '',
+                animal.estatus,
+                animal.estado or '',
+                animal.composicion_racial or '',
+                float(animal.consanguinidad)
+            ])
+            
+        buffer = io.BytesIO()
+        wb.save(buffer)
+        buffer.seek(0)
+        
+        return FileResponse(buffer, as_attachment=True, filename="inventario_animales.xlsx")
+
+    @action(detail=False, methods=['GET'])
+    def export_pdf(self, request):
+        from reportlab.lib.pagesizes import landscape, letter
+        from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
+        from reportlab.lib.styles import getSampleStyleSheet
+        from reportlab.lib import colors
+        
+        queryset = self.get_queryset()
+        buffer = io.BytesIO()
+        doc = SimpleDocTemplate(buffer, pagesize=landscape(letter))
+        styles = getSampleStyleSheet()
+        elements = []
+        
+        # Header
+        elements.append(Paragraph("Reporte de Inventario Animal", styles['Title']))
+        elements.append(Paragraph(f"Fecha de generación: {time.strftime('%Y-%m-%d %H:%M:%S')}", styles['Normal']))
+        elements.append(Spacer(1, 20))
+        
+        # Table Data
+        data = [[
+            'ID Animal', 'Raza', 'Sexo', 'F. Nac.', 'Unidad', 'Estatus', 'C. Racial', 'Cons.'
+        ]]
+        
+        for animal in queryset:
+            data.append([
+                animal.id_animal,
+                animal.raza.nombre[:15] if animal.raza else '',
+                animal.sexo[0] if animal.sexo else '',
+                animal.fecha_nacimiento.strftime('%d/%m/%y') if animal.fecha_nacimiento else '',
+                animal.unidad_produccion.nombre[:15] if animal.unidad_produccion else '',
+                animal.estatus,
+                animal.composicion_racial[:15] if animal.composicion_racial else '',
+                f"{float(animal.consanguinidad)*100:.1f}%"
+            ])
+            
+        # Style
+        t = Table(data, repeatRows=1)
+        t.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1e293b')),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+            ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, 0), 10),
+            ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
+            ('BACKGROUND', (1, 1), (-1, -1), colors.whitesmoke),
+            ('GRID', (0, 0), (-1, -1), 1, colors.grey),
+            ('FONTSIZE', (0, 1), (-1, -1), 8),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ]))
+        
+        elements.append(t)
+        doc.build(elements)
+        
+        buffer.seek(0)
+        return FileResponse(buffer, as_attachment=True, filename="inventario_animales.pdf")
