@@ -7,8 +7,12 @@ import {
     TrendingUp,
     Filter,
     Activity,
-    ChevronRight
+    ChevronRight,
+    PieChart as PieChartIcon,
+    BarChart3
 } from 'lucide-react';
+import GeneticDistributionCharts from './GeneticDistributionCharts';
+import PopulationAuditPanel from './PopulationAuditPanel';
 
 const StatCard = ({ title, value, icon: Icon, color, trend }) => (
     <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-lg hover:border-slate-700 transition-all group">
@@ -27,33 +31,57 @@ const StatCard = ({ title, value, icon: Icon, color, trend }) => (
     </div>
 );
 
-const Dashboard = () => {
+const Dashboard = ({ units, selectedUnit, selectedUnitId, setSelectedUnitId }) => {
     const [stats, setStats] = useState({
         totalUnits: 0,
         totalAnimals: 0,
+        activeAnimals: 0,
+        discardedAnimals: 0,
         totalSpecies: 0,
         avgConsanguinity: 0
     });
-    const [units, setUnits] = useState([]);
-    const [selectedUnit, setSelectedUnit] = useState(null);
-    const [selectedUnitId, setSelectedUnitId] = useState('all');
-    const [isLoading, setIsLoading] = useState(true);
+    const [distributionData, setDistributionData] = useState(null);
+    const [auditData, setAuditData] = useState(null);
+    const [showAudit, setShowAudit] = useState(false);
+    const [isLoading, setIsLoading] = useState(false);
 
     const BASE_URL = 'http://localhost:8000/api';
 
     const fetchStats = async () => {
         setIsLoading(true);
         try {
-            const response = await fetch(`${BASE_URL}/unidades-produccion/stats/?unit_id=${selectedUnitId}`);
-            const data = await response.json();
+            const [statsRes, distRes] = await Promise.all([
+                fetch(`${BASE_URL}/unidades-produccion/stats/?unit_id=${selectedUnitId}`),
+                fetch(`${BASE_URL}/unidades-produccion/genetic_distribution/?unit_id=${selectedUnitId}`)
+            ]);
 
-            setStats(data.global);
-            setUnits(data.units);
-            setSelectedUnit(data.selectedUnit);
+            const statsData = await statsRes.json();
+            const distData = await distRes.json();
+
+            setStats(statsData.global);
+            // units and selectedUnit are now managed by App.jsx
+            setDistributionData(distData);
+
+            // Auto-hide audit when changing unit to avoid stale data
+            setShowAudit(false);
+            setAuditData(null);
         } catch (error) {
             console.error('Error fetching dashboard stats:', error);
         } finally {
             setIsLoading(false);
+        }
+    };
+
+    const fetchAudit = async () => {
+        if (!selectedUnitId || selectedUnitId === 'all') return;
+
+        try {
+            const response = await fetch(`${BASE_URL}/unidades-produccion/${selectedUnitId}/population_audit/`);
+            const data = await response.json();
+            setAuditData(data);
+            setShowAudit(true);
+        } catch (error) {
+            console.error('Error fetching population audit:', error);
         }
     };
 
@@ -91,11 +119,21 @@ const Dashboard = () => {
                             <option key={u.id} value={u.id}>{u.nombre} ({u.especie})</option>
                         ))}
                     </select>
+
+                    {selectedUnit && selectedUnit.especie?.toLowerCase() === 'porcina' && (
+                        <button
+                            onClick={fetchAudit}
+                            className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black py-2.5 px-6 rounded-xl shadow-lg shadow-emerald-500/20 transition-all flex items-center space-x-2 border border-emerald-400/30 uppercase tracking-tighter"
+                        >
+                            <BarChart3 size={16} />
+                            <span>Auditoría de Pirámide</span>
+                        </button>
+                    )}
                 </div>
             </div>
 
             {/* Summary Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-6">
                 <StatCard
                     title="Unidades de Producción"
                     value={stats.totalUnits}
@@ -117,11 +155,47 @@ const Dashboard = () => {
                 />
                 <StatCard
                     title="Consanguinidad Promedio"
-                    value={`${stats.avgConsanguinity}`}
+                    value={`${(stats.avgConsanguinity * 100).toFixed(3)}%`}
                     icon={Dna}
                     color="bg-orange-500"
                 />
+                <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-lg hover:border-slate-700 transition-all group flex flex-col justify-between">
+                    <div className="flex justify-between items-start mb-2">
+                        <div className="p-3 rounded-xl bg-rose-500 bg-opacity-10 text-rose-500">
+                            <Activity size={24} />
+                        </div>
+                    </div>
+                    <h3 className="text-slate-400 text-sm font-medium mb-2">Estado de Población</h3>
+                    <div className="space-y-2">
+                        <div className="flex justify-between items-center text-xs">
+                            <span className="text-emerald-400 font-bold">ACTIVOS</span>
+                            <span className="text-white font-mono">{(stats.activeAnimals || 0).toLocaleString()}</span>
+                        </div>
+                        <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden flex">
+                            <div
+                                className="h-full bg-emerald-500 transition-all duration-1000"
+                                style={{ width: `${(stats.activeAnimals / (stats.totalAnimals || 1)) * 100}%` }}
+                            ></div>
+                            <div
+                                className="h-full bg-rose-500 transition-all duration-1000"
+                                style={{ width: `${(stats.discardedAnimals / (stats.totalAnimals || 1)) * 100}%` }}
+                            ></div>
+                        </div>
+                        <div className="flex justify-between items-center text-xs">
+                            <span className="text-rose-400 font-bold">DESCARTE</span>
+                            <span className="text-white font-mono">{(stats.discardedAnimals || 0).toLocaleString()}</span>
+                        </div>
+                    </div>
+                </div>
             </div>
+
+            {/* Population Audit Panel (Conditional) */}
+            {showAudit && auditData && (
+                <PopulationAuditPanel data={auditData} unitName={selectedUnit?.nombre} />
+            )}
+
+            {/* Genetic Health Analytics Panel */}
+            <GeneticDistributionCharts data={distributionData} />
 
             {/* Main Content Area */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -173,7 +247,7 @@ const Dashboard = () => {
                                         </div>
                                         <div className="flex items-center justify-between p-4 bg-slate-800/50 rounded-xl">
                                             <span className="text-slate-300">F. Consanguinidad</span>
-                                            <span className="text-xl font-bold text-orange-400">{(selectedUnit.consanguinidad * 100).toFixed(1)}%</span>
+                                            <span className="text-xl font-bold text-orange-400">{(selectedUnit.consanguinidad * 100).toFixed(3)}%</span>
                                         </div>
                                         <div className="pt-4">
                                             <button className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl transition-all shadow-lg shadow-emerald-900/20 flex items-center justify-center">
@@ -207,7 +281,7 @@ const Dashboard = () => {
                                                     </td>
                                                     <td className="py-4 text-right">
                                                         <span className={`font-medium ${u.consanguinidad > 0.03 ? 'text-orange-400' : 'text-emerald-400'}`}>
-                                                            {(u.consanguinidad * 100).toFixed(1)}%
+                                                            {(u.consanguinidad * 100).toFixed(3)}%
                                                         </span>
                                                     </td>
                                                 </tr>

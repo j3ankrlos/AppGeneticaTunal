@@ -4,7 +4,7 @@ import React from 'react';
 
 import Swal from 'sweetalert2';
 
-const Layout = ({ children, onNavigate, currentPath, onLogout }) => {
+const Layout = ({ children, onNavigate, currentPath, onLogout, selectedUnit }) => {
     const handleLogoutClick = () => {
         Swal.fire({
             title: '¿Cerrar Sesión?',
@@ -27,7 +27,7 @@ const Layout = ({ children, onNavigate, currentPath, onLogout }) => {
     return (
         <div className="flex min-h-screen bg-slate-950 text-slate-100 font-sans antialiased">
             {/* Sidebar - Fixed/Persistent */}
-            <Sidebar onNavigate={onNavigate} />
+            <Sidebar onNavigate={onNavigate} selectedUnit={selectedUnit} />
 
             {/* Main Content Area */}
             <div className="flex-1 flex flex-col min-w-0 overflow-hidden">

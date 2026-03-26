@@ -13,16 +13,41 @@ import BreedRegistration from './features/organization/BreedRegistration';
 import Login from './features/authentication/Login';
 import InbreedingReport from './features/genetics/InbreedingReport';
 import BreedCompositionReport from './features/genetics/BreedCompositionReport';
+import MatingInbreedingDashboard from './features/genetics/MatingInbreedingDashboard';
+import BreedingProgram from './features/genetics/BreedingProgram';
 
 /**
  * App Component
  * Entry point that manages the main navigation state (Dashboard vs Config).
  */
 function App() {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(() => {
+    return localStorage.getItem('isLoggedIn') === 'true';
+  });
   const [currentPath, setCurrentPath] = useState('dashboard');
+  const [units, setUnits] = useState([]);
+  const [selectedUnit, setSelectedUnit] = useState(null);
+  const [selectedUnitId, setSelectedUnitId] = useState('all');
+
+  const BASE_URL = 'http://localhost:8000/api';
+
+  React.useEffect(() => {
+    if (isAuthenticated) {
+      fetch(`${BASE_URL}/unidades-produccion/stats/`)
+        .then(res => res.json())
+        .then(data => {
+          setUnits(data.units);
+          if (selectedUnitId !== 'all') {
+            setSelectedUnit(data.units.find(u => u.id == selectedUnitId));
+          } else {
+            setSelectedUnit(null);
+          }
+        });
+    }
+  }, [isAuthenticated, selectedUnitId]);
 
   const handleLogout = () => {
+    localStorage.removeItem('isLoggedIn');
     setIsAuthenticated(false);
     setCurrentPath('dashboard'); // Reset path on logout
   };
@@ -30,7 +55,12 @@ function App() {
   const renderContent = () => {
     switch (currentPath) {
       case 'dashboard':
-        return <Dashboard />;
+        return <Dashboard
+          units={units}
+          selectedUnit={selectedUnit}
+          selectedUnitId={selectedUnitId}
+          setSelectedUnitId={setSelectedUnitId}
+        />;
       case 'registro-empresa':
         return <CompanyRegistration />;
       case 'registro-sistema':
@@ -44,17 +74,38 @@ function App() {
       case 'roles-permisos':
         return <RoleManagement />;
       case 'gestion-animales':
-        return <AnimalManagement />;
+        return <AnimalManagement
+          unitId={selectedUnitId}
+          setUnitId={setSelectedUnitId}
+        />;
       case 'cargar-pedigree':
-        return <PedigreeUpload />;
+        return <PedigreeUpload
+          unitId={selectedUnitId}
+          setUnitId={setSelectedUnitId}
+        />;
       case 'registro-raza':
         return <BreedRegistration />;
       case 'reporte-consanguinidad':
-        return <InbreedingReport />;
+        return <InbreedingReport
+          unitId={selectedUnitId}
+          setUnitId={setSelectedUnitId}
+        />;
       case 'reporte-composicion':
-        return <BreedCompositionReport />;
+        return <BreedCompositionReport
+          unitId={selectedUnitId}
+          setUnitId={setSelectedUnitId}
+        />;
+      case 'apareamiento-proyectado':
+        return <MatingInbreedingDashboard unitId={selectedUnitId} />;
+      case 'programa-reproduccion':
+        return <BreedingProgram unitId={selectedUnitId} units={units} />;
       default:
-        return <Dashboard />;
+        return <Dashboard
+          units={units}
+          selectedUnit={selectedUnit}
+          selectedUnitId={selectedUnitId}
+          setSelectedUnitId={setSelectedUnitId}
+        />;
     }
   };
 
@@ -63,7 +114,12 @@ function App() {
   }
 
   return (
-    <Layout onNavigate={setCurrentPath} currentPath={currentPath} onLogout={handleLogout}>
+    <Layout
+      onNavigate={setCurrentPath}
+      currentPath={currentPath}
+      onLogout={handleLogout}
+      selectedUnit={selectedUnit}
+    >
       <header className="mb-8">
         <div className="flex items-center space-x-2 text-xs font-bold text-emerald-500 uppercase tracking-widest mb-2">
           <div className="h-1 w-8 bg-emerald-500 rounded-full"></div>
@@ -82,7 +138,9 @@ function App() {
                             currentPath === 'roles-permisos' ? 'Roles y Permisos' :
                               currentPath === 'reporte-consanguinidad' ? 'Análisis de Consanguinidad' :
                                 currentPath === 'reporte-composicion' ? 'Composición Racial Detallada' :
-                                  'Panel de Control'}
+                                  currentPath === 'apareamiento-proyectado' ? 'Consanguinidad de Apareamiento' :
+                                    currentPath === 'programa-reproduccion' ? 'Programa de Reproducción' :
+                                      'Panel de Control'}
         </h1>
         <p className="text-slate-400 w-full text-sm leading-relaxed">
           {currentPath === 'dashboard'
@@ -109,7 +167,9 @@ function App() {
                                 ? 'Monitoreo de coeficientes de endogamia y riesgos genéticos en la población.'
                                 : currentPath === 'reporte-composicion'
                                   ? 'Análisis detallado de la pureza racial y cruces basados en genealogía.'
-                                  : 'Monitoreo en tiempo real de unidades de producción, métricas animales y proyecciones de evaluación genética.'}
+                                  : currentPath === 'apareamiento-proyectado' ? 'Proyecciones de consanguinidad para apareamientos futuros entre animales puros del hato.' :
+                                    currentPath === 'programa-reproduccion' ? 'Planificación de cruces semanales basada en disponibilidad de semen y optimización genética.' :
+                                      'Monitoreo en tiempo real de unidades de producción, métricas animales y proyecciones de evaluación genética.'}
         </p>
       </header>
 

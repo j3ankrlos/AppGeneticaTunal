@@ -49,13 +49,15 @@ const SidebarItem = ({ icon: Icon, label, children, isOpen, onToggle, onClick })
     );
 };
 
-const Sidebar = ({ onNavigate }) => {
+const Sidebar = ({ onNavigate, selectedUnit }) => {
     const [openMenus, setOpenMenus] = useState({
         animales: false,
         genetica: false,
         usuarios: false,
         organizacion: false,
     });
+
+    const isPorcina = selectedUnit?.especie?.toLowerCase() === 'porcina';
 
     const toggleMenu = (menu) => {
         setOpenMenus(prev => ({
@@ -108,8 +110,10 @@ const Sidebar = ({ onNavigate }) => {
                     isOpen={openMenus.genetica}
                     onToggle={() => toggleMenu('genetica')}
                     children={[
+                        { label: 'Programa de Reproducción', onClick: () => onNavigate('programa-reproduccion') },
                         { label: 'Consanguinidad', onClick: () => onNavigate('reporte-consanguinidad') },
                         { label: 'Composición Racial', onClick: () => onNavigate('reporte-composicion') },
+                        { label: 'Apareamiento Proyectado', onClick: () => onNavigate('apareamiento-proyectado') },
                     ]}
                 />
 

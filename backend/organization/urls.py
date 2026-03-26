@@ -5,9 +5,9 @@ from .views import (
     EspecieViewSet, 
     SistemaProduccionViewSet, 
     UnidadProduccionViewSet, 
-    UnidadProduccionViewSet, 
     AnimalViewSet,
-    RazaViewSet
+    RazaViewSet,
+    ProgramacionHembraViewSet
 )
 
 router = DefaultRouter()
@@ -17,6 +17,7 @@ router.register(r'sistemas-produccion', SistemaProduccionViewSet)
 router.register(r'unidades-produccion', UnidadProduccionViewSet)
 router.register(r'animales', AnimalViewSet, basename='animal')
 router.register(r'razas', RazaViewSet)
+router.register(r'programacion-hembras', ProgramacionHembraViewSet)
 
 urlpatterns = [
     path('', include(router.urls)),

@@ -16,6 +16,7 @@ const Login = ({ onLogin }) => {
         // Simulated login for now - can be connected to backend later
         setTimeout(() => {
             if (credentials.username === 'admin' && credentials.password === 'admin') {
+                localStorage.setItem('isLoggedIn', 'true');
                 setIsLoading(false);
                 onLogin();
             } else {

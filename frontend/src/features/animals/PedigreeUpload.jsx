@@ -2,10 +2,25 @@ import React, { useState } from 'react';
 import { Upload, FileSpreadsheet, CheckCircle, AlertCircle, Loader, Info } from 'lucide-react';
 import alert from '../../utils/alert';
 
-const PedigreeUpload = () => {
+const PedigreeUpload = ({ unitId, setUnitId }) => {
+    const [units, setUnits] = useState([]);
+    const [selectedUnit, setSelectedUnit] = useState(unitId || '');
     const [file, setFile] = useState(null);
     const [isUploading, setIsUploading] = useState(false);
     const [uploadStats, setUploadStats] = useState(null);
+
+    React.useEffect(() => {
+        fetch('http://localhost:8000/api/unidades-produccion/')
+            .then(res => res.json())
+            .then(data => setUnits(data.results || data))
+            .catch(err => console.error("Error fetching units:", err));
+    }, []);
+
+    const getUnitSpecies = () => {
+        if (!selectedUnit) return 'seleccione_unidad';
+        const unit = units.find(u => u.id === parseInt(selectedUnit));
+        return unit?.especie_nombre?.toLowerCase() || 'porcina';
+    };
 
     const handleFileChange = (e) => {
         const selectedFile = e.target.files[0];
@@ -26,9 +41,14 @@ const PedigreeUpload = () => {
     const handleUpload = async () => {
         if (!file) return;
 
+        if (!selectedUnit) {
+            alert.error('Unidad No Seleccionada', 'Por favor selecciona una Unidad de Producción antes de iniciar la carga.');
+            return;
+        }
+
         const result = await alert.confirm(
             '¿Iniciar Carga Masiva?',
-            `Se procesará el archivo "${file.name}". Esto puede tomar unos momentos.`
+            `Se procesará el archivo "${file.name}".Esto puede tomar unos momentos.`
         );
 
         if (result.isConfirmed) {
@@ -39,6 +59,9 @@ const PedigreeUpload = () => {
 
             const formData = new FormData();
             formData.append('file', file);
+            if (selectedUnit) {
+                formData.append('unidad_id', selectedUnit);
+            }
 
             try {
                 const response = await fetch('http://localhost:8000/api/animales/upload_excel/', {
@@ -110,13 +133,35 @@ const PedigreeUpload = () => {
                     Carga Masiva de Pedigree
                 </h2>
                 <p className="text-slate-400 mt-1">Importe registros de animales desde archivos Excel estandarizados.</p>
+
+                <div className="mt-6 flex items-center bg-slate-800 rounded-xl px-4 border border-slate-700 focus-within:ring-2 focus-within:ring-emerald-500 transition-all shadow-inner max-w-md">
+                    <Info size={18} className="text-slate-500 mr-2" />
+                    <select
+                        value={selectedUnit}
+                        onChange={(e) => {
+                            const val = e.target.value;
+                            setSelectedUnit(val);
+                            if (setUnitId) {
+                                setUnitId(val === '' ? 'all' : val);
+                            }
+                        }}
+                        className="bg-slate-800 py-3 text-white outline-none w-full cursor-pointer"
+                    >
+                        <option value="">Seleccione Unidad de Producción (Obligatorio)</option>
+                        {units.map(unit => (
+                            <option key={unit.id} value={unit.id}>
+                                {unit.nombre} {unit.especie_nombre ? `(${unit.especie_nombre})` : ''}
+                            </option>
+                        ))}
+                    </select>
+                </div>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                 {/* Upload Area */}
                 <div className="bg-slate-900 border border-slate-800 p-8 rounded-2xl shadow-xl flex flex-col justify-center items-center min-h-[400px]">
-                    <div className={`w-full max-w-md p-8 border-2 border-dashed rounded-2xl transition-all text-center ${file ? 'border-emerald-500/50 bg-emerald-500/5' : 'border-slate-700 hover:border-slate-500 bg-slate-800/20'
-                        }`}>
+                    <div className={`w - full max - w - md p - 8 border - 2 border - dashed rounded - 2xl transition - all text - center ${file ? 'border-emerald-500/50 bg-emerald-500/5' : 'border-slate-700 hover:border-slate-500 bg-slate-800/20'
+                        } `}>
                         <input
                             type="file"
                             id="file-upload"
@@ -156,7 +201,7 @@ const PedigreeUpload = () => {
                                     <div className="w-full bg-slate-800 rounded-full h-3 overflow-hidden border border-slate-700 shadow-inner">
                                         <div
                                             className="bg-emerald-500 h-full transition-all duration-300 ease-out shadow-[0_0_10px_rgba(16,185,129,0.3)]"
-                                            style={{ width: `${uploadProgress}%` }}
+                                            style={{ width: `${uploadProgress}% ` }}
                                         />
                                     </div>
                                 </div>
@@ -165,10 +210,10 @@ const PedigreeUpload = () => {
                             <button
                                 onClick={handleUpload}
                                 disabled={isUploading}
-                                className={`w-full py-4 rounded-xl font-bold flex items-center justify-center transition-all ${isUploading
-                                    ? 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700'
-                                    : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-900/20'
-                                    }`}
+                                className={`w - full py - 4 rounded - xl font - bold flex items - center justify - center transition - all ${isUploading
+                                        ? 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700'
+                                        : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-900/20'
+                                    } `}
                             >
                                 {isUploading ? (
                                     <><Loader className="animate-spin mr-2" size={20} /> Procesando...</>
@@ -228,36 +273,54 @@ const PedigreeUpload = () => {
                         <div className="bg-slate-900 border border-slate-800 p-8 rounded-2xl shadow-xl h-full">
                             <h3 className="text-xl font-bold text-white mb-6">Instrucciones de Formato</h3>
                             <div className="space-y-4 text-slate-300 text-sm leading-relaxed">
-                                <p>El archivo Excel debe contener una hoja con los siguientes encabezados exactos en la primera fila:</p>
+                                {!selectedUnit ? (
+                                    <div className="p-4 bg-amber-500/10 border border-amber-500/20 rounded-lg flex items-center text-amber-400">
+                                        <Info size={20} className="mr-3 flex-shrink-0" />
+                                        <p>Seleccione una <b>Unidad de Producción</b> arriba para ver los encabezados exactos que requiere su especie.</p>
+                                    </div>
+                                ) : (
+                                    <>
+                                        <p>El archivo Excel debe contener una hoja con los siguientes encabezados exactos en la primera fila:</p>
 
-                                <div className="overflow-x-auto">
-                                    <table className="w-full text-left text-xs border border-slate-700 rounded-lg overflow-hidden">
-                                        <thead className="bg-slate-800">
-                                            <tr>
-                                                <th className="p-2 border-b border-slate-700 font-bold text-emerald-400">Columna</th>
-                                                <th className="p-2 border-b border-slate-700 font-bold text-emerald-400">Descripción</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-slate-800">
-                                            <tr><td className="p-2 font-mono">IdAnimal</td><td className="p-2 text-slate-400">Identificador único <span className="text-rose-500 font-bold">(Obligatorio)</span></td></tr>
-                                            <tr><td className="p-2 font-mono">Raza</td><td className="p-2 text-slate-400">Nombre de la raza <span className="text-rose-500 font-bold">(Obligatorio)</span></td></tr>
-                                            <tr><td className="p-2 font-mono">ComposicionRacial</td><td className="p-2 text-slate-400">Porcentaje racial (Ej: 100% Holstein)</td></tr>
-                                            <tr><td className="p-2 font-mono">Sexo</td><td className="p-2 text-slate-400">'M' (Macho) o 'H' (Hembra) <span className="text-rose-500 font-bold">(Obligatorio)</span></td></tr>
-                                            <tr><td className="p-2 font-mono">FechaNacimiento</td><td className="p-2 text-slate-400">Formato YYYY-MM-DD <span className="text-rose-500 font-bold">(Obligatorio)</span></td></tr>
-                                            <tr><td className="p-2 font-mono">IdPadre</td><td className="p-2 text-slate-400">ID del padre (Vacío si no existe) <span className="text-rose-500 font-bold">(Obligatorio)</span></td></tr>
-                                            <tr><td className="p-2 font-mono">RazaPadre</td><td className="p-2 text-slate-400">Raza del padre (Informativo)</td></tr>
-                                            <tr><td className="p-2 font-mono">IdMadre</td><td className="p-2 text-slate-400">ID de la madre (Vacía si no existe) <span className="text-rose-500 font-bold">(Obligatorio)</span></td></tr>
-                                            <tr><td className="p-2 font-mono">RazaMadre</td><td className="p-2 text-slate-400">Raza de la madre (Informativo)</td></tr>
-                                            <tr><td className="p-2 font-mono">Especie</td><td className="p-2 text-slate-400">Ej: Bovina, Porcina, Avícola <span className="text-rose-500 font-bold">(Obligatorio)</span></td></tr>
-                                            <tr><td className="p-2 font-mono">UnidadProduccion</td><td className="p-2 text-slate-400">Nombre de la unidad de origen <span className="text-rose-500 font-bold">(Obligatorio)</span></td></tr>
-                                            <tr><td className="p-2 font-mono">Piara</td><td className="p-2 text-slate-400">Grupo o lote asignado</td></tr>
-                                            <tr><td className="p-2 font-mono">Ubicación</td><td className="p-2 text-slate-400">Corral o ubicación física</td></tr>
-                                            <tr><td className="p-2 font-mono">consnguinidad</td><td className="p-2 text-slate-400">Coeficiente decimal (0.0 - 1.0)</td></tr>
-                                            <tr><td className="p-2 font-mono">Estado</td><td className="p-2 text-slate-400">Estado reproductivo o nota adicional</td></tr>
-                                            <tr><td className="p-2 font-mono">Estatus</td><td className="p-2 text-slate-400">Activo, Inactivo, Vendido, Muerto <span className="text-rose-500 font-bold">(Obligatorio)</span></td></tr>
-                                        </tbody>
-                                    </table>
-                                </div>
+                                        <div className="overflow-x-auto">
+                                            <table className="w-full text-left text-xs border border-slate-700 rounded-lg overflow-hidden">
+                                                <thead className="bg-slate-800">
+                                                    <tr>
+                                                        <th className="p-2 border-b border-slate-700 font-bold text-emerald-400">Columna</th>
+                                                        <th className="p-2 border-b border-slate-700 font-bold text-emerald-400">Descripción</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="divide-y divide-slate-800">
+                                                    <tr><td className="p-2 font-mono">IdAnimal</td><td className="p-2 text-slate-400">Identificador único <span className="text-rose-500 font-bold">(Obligatorio)</span></td></tr>
+                                                    <tr><td className="p-2 font-mono">Raza</td><td className="p-2 text-slate-400">Nombre de la raza <span className="text-rose-500 font-bold">(Obligatorio)</span></td></tr>
+                                                    <tr><td className="p-2 font-mono">Sexo</td><td className="p-2 text-slate-400">'M' (Macho) o 'H' (Hembra) <span className="text-rose-500 font-bold">(Obligatorio)</span></td></tr>
+                                                    <tr><td className="p-2 font-mono">FechaNacimiento</td><td className="p-2 text-slate-400">Formato YYYY-MM-DD <span className="text-rose-500 font-bold">(Obligatorio)</span></td></tr>
+                                                    <tr><td className="p-2 font-mono">IdPadre</td><td className="p-2 text-slate-400">ID del padre (Vacío si no existe) <span className="text-rose-500 font-bold">(Obligatorio)</span></td></tr>
+
+                                                    {getUnitSpecies() === 'porcina' && (
+                                                        <tr><td className="p-2 font-mono text-emerald-400">RazaPadre</td><td className="p-2 text-slate-400 italic">Raza del padre (Exclusivo Porcina)</td></tr>
+                                                    )}
+
+                                                    <tr><td className="p-2 font-mono">IdMadre</td><td className="p-2 text-slate-400">ID de la madre (Vacía si no existe) <span className="text-rose-500 font-bold">(Obligatorio)</span></td></tr>
+
+                                                    {getUnitSpecies() === 'porcina' && (
+                                                        <tr><td className="p-2 font-mono text-emerald-400">RazaMadre</td><td className="p-2 text-slate-400 italic">Raza de la madre (Exclusivo Porcina)</td></tr>
+                                                    )}
+
+                                                    <tr><td className="p-2 font-mono">Especie</td><td className="p-2 text-slate-400">Ej: Porcina, Bovina, Caprina <span className="text-rose-500 font-bold">(Obligatorio)</span></td></tr>
+                                                    <tr><td className="p-2 font-mono">UnidadProduccion</td><td className="p-2 text-slate-400">Nombre de la unidad de origen <span className="text-rose-500 font-bold">(Obligatorio)</span></td></tr>
+
+                                                    {getUnitSpecies() === 'porcina' && (
+                                                        <tr><td className="p-2 font-mono text-emerald-400">Piara</td><td className="p-2 text-slate-400 italic">Grupo o lote (Exclusivo Porcina)</td></tr>
+                                                    )}
+
+                                                    <tr><td className="p-2 font-mono">Ubicacion</td><td className="p-2 text-slate-400">Corral o ubicación física</td></tr>
+                                                    <tr><td className="p-2 font-mono">Estatus</td><td className="p-2 text-slate-400">Activo, Inactivo, Vendido, Muerto <span className="text-rose-500 font-bold">(Obligatorio)</span></td></tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </>
+                                )}
 
                                 <div className="p-4 bg-blue-500/10 border border-blue-500/20 rounded-lg mt-4">
                                     <h4 className="font-bold text-blue-400 flex items-center mb-1">

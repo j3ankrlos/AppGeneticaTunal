@@ -17,7 +17,7 @@ import {
     FileText
 } from 'lucide-react';
 
-const AnimalManagement = () => {
+const AnimalManagement = ({ unitId, setUnitId }) => {
     const [animals, setAnimals] = useState([]);
     const [units, setUnits] = useState([]);
     const [breeds, setBreeds] = useState([]);
@@ -26,7 +26,7 @@ const AnimalManagement = () => {
     const [page, setPage] = useState(1);
     const [totalPages, setTotalPages] = useState(1);
     const [totalCount, setTotalCount] = useState(0);
-    const [selectedUnitFilter, setSelectedUnitFilter] = useState('all');
+    const [selectedUnitFilter, setSelectedUnitFilter] = useState(unitId || 'all');
     const [searchTerm, setSearchTerm] = useState('');
     const [debouncedSearch, setDebouncedSearch] = useState('');
     const [showUpload, setShowUpload] = useState(false); // Added for mass upload functionality
@@ -71,7 +71,7 @@ const AnimalManagement = () => {
             setAnimals(extractData(animalsData));
             if (animalsData.count !== undefined) {
                 setTotalCount(animalsData.count);
-                setTotalPages(Math.ceil(animalsData.count / 50));
+                setTotalPages(Math.ceil(animalsData.count / 20));
             }
 
             setUnits(extractData(unitsData));
@@ -94,6 +94,13 @@ const AnimalManagement = () => {
     useEffect(() => {
         fetchData();
     }, [page, selectedUnitFilter, debouncedSearch]);
+
+    // Sync local filter with prop when prop changes
+    useEffect(() => {
+        if (unitId !== undefined) {
+            setSelectedUnitFilter(unitId || 'all');
+        }
+    }, [unitId]);
 
     const handleSave = async (e) => {
         e.preventDefault();
@@ -187,9 +194,12 @@ const AnimalManagement = () => {
         setIsEditing(false);
     };
 
-    // Filter potential parents
-    const potentialFathers = animals.filter(a => a.sexo === 'M' && a.id !== currentAnimal.id);
-    const potentialMothers = animals.filter(a => a.sexo === 'H' && a.id !== currentAnimal.id);
+    // Helper to check species
+    const getSelectedUnit = () => units.find(u => u.id === parseInt(currentAnimal.unidad_produccion));
+    const isPorcino = () => {
+        const unit = getSelectedUnit();
+        return unit?.especie_nombre?.toLowerCase() === 'porcina';
+    };
 
     return (
         <div className="space-y-8 animate-fadeIn">
@@ -222,7 +232,11 @@ const AnimalManagement = () => {
                             <select
                                 value={selectedUnitFilter}
                                 onChange={(e) => {
-                                    setSelectedUnitFilter(e.target.value);
+                                    const val = e.target.value;
+                                    setSelectedUnitFilter(val);
+                                    if (setUnitId) {
+                                        setUnitId(val === 'all' ? 'all' : val);
+                                    }
                                     setPage(1);
                                 }}
                                 className="bg-slate-800 py-2.5 text-white outline-none min-w-[200px] cursor-pointer"
@@ -407,18 +421,20 @@ const AnimalManagement = () => {
                                             ))}
                                         </select>
                                     </div>
-                                    <div className="space-y-2">
-                                        <label className="text-xs font-bold text-slate-500 uppercase flex items-center">
-                                            Raza Padre
-                                        </label>
-                                        <input
-                                            type="text"
-                                            value={currentAnimal.raza_padre}
-                                            onChange={(e) => setCurrentAnimal({ ...currentAnimal, raza_padre: e.target.value })}
-                                            className="w-full p-2.5 bg-slate-800 border border-slate-700 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-slate-200"
-                                            placeholder="Raza externa"
-                                        />
-                                    </div>
+                                    {isPorcino() && (
+                                        <div className="space-y-2">
+                                            <label className="text-xs font-bold text-slate-500 uppercase flex items-center">
+                                                Raza Padre
+                                            </label>
+                                            <input
+                                                type="text"
+                                                value={currentAnimal.raza_padre}
+                                                onChange={(e) => setCurrentAnimal({ ...currentAnimal, raza_padre: e.target.value })}
+                                                className="w-full p-2.5 bg-slate-800 border border-slate-700 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-slate-200"
+                                                placeholder="Raza externa"
+                                            />
+                                        </div>
+                                    )}
                                 </div>
 
                                 <div className="grid grid-cols-2 gap-3">
@@ -438,18 +454,20 @@ const AnimalManagement = () => {
                                             ))}
                                         </select>
                                     </div>
-                                    <div className="space-y-2">
-                                        <label className="text-xs font-bold text-slate-500 uppercase flex items-center">
-                                            Raza Madre
-                                        </label>
-                                        <input
-                                            type="text"
-                                            value={currentAnimal.raza_madre}
-                                            onChange={(e) => setCurrentAnimal({ ...currentAnimal, raza_madre: e.target.value })}
-                                            className="w-full p-2.5 bg-slate-800 border border-slate-700 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-slate-200"
-                                            placeholder="Raza externa"
-                                        />
-                                    </div>
+                                    {isPorcino() && (
+                                        <div className="space-y-2">
+                                            <label className="text-xs font-bold text-slate-500 uppercase flex items-center">
+                                                Raza Madre
+                                            </label>
+                                            <input
+                                                type="text"
+                                                value={currentAnimal.raza_madre}
+                                                onChange={(e) => setCurrentAnimal({ ...currentAnimal, raza_madre: e.target.value })}
+                                                className="w-full p-2.5 bg-slate-800 border border-slate-700 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-slate-200"
+                                                placeholder="Raza externa"
+                                            />
+                                        </div>
+                                    )}
                                 </div>
                             </div>
 
@@ -472,16 +490,18 @@ const AnimalManagement = () => {
                             </div>
 
                             <div className="grid grid-cols-2 gap-3">
-                                <div className="space-y-2">
-                                    <label className="text-xs font-bold text-slate-500 uppercase">Piara</label>
-                                    <input
-                                        type="text"
-                                        value={currentAnimal.piara}
-                                        onChange={(e) => setCurrentAnimal({ ...currentAnimal, piara: e.target.value })}
-                                        className="w-full p-2.5 bg-slate-800 border border-slate-700 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-slate-200"
-                                    />
-                                </div>
-                                <div className="space-y-2">
+                                {isPorcino() && (
+                                    <div className="space-y-2">
+                                        <label className="text-xs font-bold text-slate-500 uppercase">Piara</label>
+                                        <input
+                                            type="text"
+                                            value={currentAnimal.piara}
+                                            onChange={(e) => setCurrentAnimal({ ...currentAnimal, piara: e.target.value })}
+                                            className="w-full p-2.5 bg-slate-800 border border-slate-700 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-slate-200"
+                                        />
+                                    </div>
+                                )}
+                                <div className={`${isPorcino() ? 'col-span-1' : 'col-span-2'} space-y-2`}>
                                     <label className="text-xs font-bold text-slate-500 uppercase">Ubicación</label>
                                     <input
                                         type="text"
