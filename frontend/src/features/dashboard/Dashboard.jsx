@@ -11,6 +11,10 @@ import {
     PieChart as PieChartIcon,
     BarChart3
 } from 'lucide-react';
+import {
+    BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
+    ResponsiveContainer, Cell
+} from 'recharts';
 import GeneticDistributionCharts from './GeneticDistributionCharts';
 import PopulationAuditPanel from './PopulationAuditPanel';
 
@@ -40,6 +44,8 @@ const Dashboard = ({ units, selectedUnit, selectedUnitId, setSelectedUnitId }) =
         totalSpecies: 0,
         avgConsanguinity: 0
     });
+    const [providerStats, setProviderStats] = useState([]);
+    const [providerByBreed, setProviderByBreed] = useState({});
     const [distributionData, setDistributionData] = useState(null);
     const [auditData, setAuditData] = useState(null);
     const [showAudit, setShowAudit] = useState(false);
@@ -59,7 +65,8 @@ const Dashboard = ({ units, selectedUnit, selectedUnitId, setSelectedUnitId }) =
             const distData = await distRes.json();
 
             setStats(statsData.global);
-            // units and selectedUnit are now managed by App.jsx
+            setProviderStats(statsData.providerDistribution || []);
+            setProviderByBreed(statsData.providerByBreed || {});
             setDistributionData(distData);
 
             // Auto-hide audit when changing unit to avoid stale data
@@ -194,8 +201,8 @@ const Dashboard = ({ units, selectedUnit, selectedUnitId, setSelectedUnitId }) =
                 <PopulationAuditPanel data={auditData} unitName={selectedUnit?.nombre} />
             )}
 
-            {/* Genetic Health Analytics Panel */}
-            <GeneticDistributionCharts data={distributionData} />
+            {/* Genetic Health Analytics Panel — includes provider progress chart */}
+            <GeneticDistributionCharts data={distributionData} providerStats={providerStats} providerByBreed={providerByBreed} />
 
             {/* Main Content Area */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">

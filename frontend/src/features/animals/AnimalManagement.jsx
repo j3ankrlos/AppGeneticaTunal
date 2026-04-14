@@ -17,6 +17,23 @@ import {
     FileText
 } from 'lucide-react';
 
+const formatComposicion = (compStr) => {
+    if (!compStr) return '';
+    try {
+        const comp = JSON.parse(compStr);
+        const entries = Object.entries(comp);
+        
+        if (entries.length === 2) {
+            const hasYork = entries.find(([b, p]) => b.toLowerCase().includes('yorkshire') && Math.abs(p - 0.5) < 0.01);
+            const hasLand = entries.find(([b, p]) => b.toLowerCase().includes('landrace') && Math.abs(p - 0.5) < 0.01);
+            if (hasYork && hasLand) return 'F1-T (Cruce Puro)';
+        }
+        return entries.map(([b, p]) => `${(p * 100).toFixed(0)}% ${b}`).join(' - ');
+    } catch (e) {
+        return compStr;
+    }
+};
+
 const AnimalManagement = ({ unitId, setUnitId }) => {
     const [animals, setAnimals] = useState([]);
     const [units, setUnits] = useState([]);
@@ -45,6 +62,7 @@ const AnimalManagement = ({ unitId, setUnitId }) => {
         estatus: 'Activo',
         consanguinidad: 0.0,
         composicion_racial: '',
+        proveedor: '',
         raza_padre: '',
         raza_madre: '',
         estado: ''
@@ -166,6 +184,7 @@ const AnimalManagement = ({ unitId, setUnitId }) => {
             estatus: animal.estatus,
             consanguinidad: animal.consanguinidad,
             composicion_racial: animal.composicion_racial || '',
+            proveedor: animal.proveedor || '',
             raza_padre: animal.raza_padre || '',
             raza_madre: animal.raza_madre || '',
             estado: animal.estado || ''
@@ -407,19 +426,27 @@ const AnimalManagement = ({ unitId, setUnitId }) => {
                                 <div className="grid grid-cols-2 gap-3">
                                     <div className="space-y-2">
                                         <label className="text-xs font-bold text-slate-500 uppercase flex items-center">
-                                            <Users size={14} className="mr-2" /> Id Padre <span className="text-rose-500 ml-1">*</span>
+                                            <Users size={14} className="mr-2" /> ID Padre
                                         </label>
-                                        <select
-                                            required
+                                        <input
+                                            type="number"
                                             value={currentAnimal.padre || ''}
-                                            onChange={(e) => setCurrentAnimal({ ...currentAnimal, padre: e.target.value || null })}
+                                            onChange={(e) => setCurrentAnimal({ ...currentAnimal, padre: e.target.value ? parseInt(e.target.value) : null })}
                                             className="w-full p-2.5 bg-slate-800 border border-slate-700 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-slate-200"
-                                        >
-                                            <option value="">Desconocido</option>
-                                            {potentialFathers.map(p => (
-                                                <option key={p.id} value={p.id}>{p.id_animal}</option>
-                                            ))}
-                                        </select>
+                                            placeholder="ID numérico del padre"
+                                        />
+                                    </div>
+                                    <div className="space-y-2">
+                                        <label className="text-xs font-bold text-slate-500 uppercase flex items-center">
+                                            <Info size={14} className="mr-2" /> Proveedor
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={currentAnimal.proveedor || ''}
+                                            onChange={(e) => setCurrentAnimal({ ...currentAnimal, proveedor: e.target.value })}
+                                            className="w-full p-2.5 bg-slate-800 border border-slate-700 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-slate-200"
+                                            placeholder="Ej: DanBred"
+                                        />
                                     </div>
                                     {isPorcino() && (
                                         <div className="space-y-2">
@@ -437,37 +464,17 @@ const AnimalManagement = ({ unitId, setUnitId }) => {
                                     )}
                                 </div>
 
-                                <div className="grid grid-cols-2 gap-3">
-                                    <div className="space-y-2">
-                                        <label className="text-xs font-bold text-slate-500 uppercase flex items-center">
-                                            <Users size={14} className="mr-2" /> Id Madre <span className="text-rose-500 ml-1">*</span>
-                                        </label>
-                                        <select
-                                            required
-                                            value={currentAnimal.madre || ''}
-                                            onChange={(e) => setCurrentAnimal({ ...currentAnimal, madre: e.target.value || null })}
-                                            className="w-full p-2.5 bg-slate-800 border border-slate-700 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-slate-200"
-                                        >
-                                            <option value="">Desconocida</option>
-                                            {potentialMothers.map(m => (
-                                                <option key={m.id} value={m.id}>{m.id_animal}</option>
-                                            ))}
-                                        </select>
-                                    </div>
-                                    {isPorcino() && (
-                                        <div className="space-y-2">
-                                            <label className="text-xs font-bold text-slate-500 uppercase flex items-center">
-                                                Raza Madre
-                                            </label>
-                                            <input
-                                                type="text"
-                                                value={currentAnimal.raza_madre}
-                                                onChange={(e) => setCurrentAnimal({ ...currentAnimal, raza_madre: e.target.value })}
-                                                className="w-full p-2.5 bg-slate-800 border border-slate-700 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-slate-200"
-                                                placeholder="Raza externa"
-                                            />
-                                        </div>
-                                    )}
+                                <div className="space-y-2">
+                                    <label className="text-xs font-bold text-slate-500 uppercase flex items-center">
+                                        <Users size={14} className="mr-2" /> ID Madre
+                                    </label>
+                                    <input
+                                        type="number"
+                                        value={currentAnimal.madre || ''}
+                                        onChange={(e) => setCurrentAnimal({ ...currentAnimal, madre: e.target.value ? parseInt(e.target.value) : null })}
+                                        className="w-full p-2.5 bg-slate-800 border border-slate-700 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none text-slate-200"
+                                        placeholder="ID numérico de la madre"
+                                    />
                                 </div>
                             </div>
 
@@ -585,6 +592,7 @@ const AnimalManagement = ({ unitId, setUnitId }) => {
                                         <th className="p-4 text-[10px] font-bold text-slate-500 uppercase tracking-widest border-b border-slate-800">Ubicación</th>
                                         <th className="p-4 text-[10px] font-bold text-slate-500 uppercase tracking-widest border-b border-slate-800">Consang.</th>
                                         <th className="p-4 text-[10px] font-bold text-slate-500 uppercase tracking-widest border-b border-slate-800">Estatus</th>
+                                        <th className="p-4 text-[10px] font-bold text-slate-500 uppercase tracking-widest border-b border-slate-800">Marca/Prov.</th>
                                         <th className="p-4 text-[10px] font-bold text-slate-500 uppercase tracking-widest border-b border-slate-800 text-right">Acciones</th>
                                     </tr>
                                 </thead>
@@ -598,7 +606,7 @@ const AnimalManagement = ({ unitId, setUnitId }) => {
                                             <td className="p-4">
                                                 <div className="text-sm text-slate-300 font-medium">{animal.raza_nombre}</div>
                                                 {animal.composicion_racial && (
-                                                    <div className="text-[10px] text-emerald-500/80 font-bold">{animal.composicion_racial}</div>
+                                                    <div className="text-[10px] text-emerald-500/80 font-bold">{formatComposicion(animal.composicion_racial)}</div>
                                                 )}
                                             </td>
                                             <td className="p-4 text-sm text-slate-400">{animal.especie_nombre || '-'}</td>
@@ -622,6 +630,19 @@ const AnimalManagement = ({ unitId, setUnitId }) => {
                                                     }`}>
                                                     {animal.estatus}
                                                 </span>
+                                            </td>
+                                            <td className="p-4">
+                                                {animal.composicion_proveedor ? (
+                                                    <div className="text-[10px] text-orange-400 font-bold bg-orange-400/5 px-2 py-1 rounded border border-orange-400/10">
+                                                        {formatComposicion(animal.composicion_proveedor)}
+                                                    </div>
+                                                ) : animal.proveedor ? (
+                                                    <span className="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-orange-500/10 text-orange-400 border border-orange-500/20">
+                                                        {animal.proveedor}
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-[10px] text-slate-600 italic">—</span>
+                                                )}
                                             </td>
                                             <td className="p-4 text-right">
                                                 <div className="flex justify-end space-x-2">

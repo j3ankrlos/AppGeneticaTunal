@@ -44,6 +44,8 @@ class AnimalSerializer(serializers.ModelSerializer):
     madre_raza_nombre = serializers.ReadOnlyField(source='madre.raza.nombre')
     padre_composicion = serializers.ReadOnlyField(source='padre.composicion_racial')
     madre_composicion = serializers.ReadOnlyField(source='madre.composicion_racial')
+    padre_proveedor = serializers.ReadOnlyField(source='padre.composicion_proveedor')
+    madre_proveedor = serializers.ReadOnlyField(source='madre.composicion_proveedor')
     
     # Porcine specific fields (polymorphic-like access via hasattr or try/except in model)
     piara = serializers.SerializerMethodField()

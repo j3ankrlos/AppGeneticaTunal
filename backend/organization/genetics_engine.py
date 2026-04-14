@@ -110,6 +110,64 @@ class GeneticEngine:
             results[aid] = get_comp(aid)
         return results
 
+    def calculate_provider_composition(self, animals_initial_providers):
+        """
+        Calculates provider (brand) composition recursively by pedigree.
+        animals_initial_providers: {id: "ProviderName" or None}
+        - Founders WITH a provider: 100% of that provider.
+        - Founders WITHOUT a provider: 100% "Desconocido".
+        - Animals with parents: inherit 50/50 from each parent's composition.
+          If one parent is missing, inherit 100% from the known parent (no Desconocido injection).
+        Returns: {id: {"ProviderA": 0.5, "ProviderB": 0.5}}
+        """
+        composition_cache = {}
+
+        def get_comp(aid):
+            if aid in composition_cache:
+                return composition_cache[aid]
+            
+            sire, dam = self._pedigree.get(aid, (None, None))
+            initial_provider = animals_initial_providers.get(aid)
+            
+            sire_in_ped = sire and sire in self._pedigree
+            dam_in_ped = dam and dam in self._pedigree
+
+            if not sire_in_ped and not dam_in_ped:
+                # TRUE FOUNDER: no known parents in pedigree
+                provider = initial_provider if initial_provider else "Desconocido"
+                comp = {provider: 1.0}
+            else:
+                comp_s = get_comp(sire) if sire_in_ped else None
+                comp_d = get_comp(dam) if dam_in_ped else None
+
+                if comp_s is not None and comp_d is not None:
+                    # Both parents known: true 50/50 blend
+                    comp = {}
+                    for b, p in comp_s.items():
+                        comp[b] = comp.get(b, 0.0) + p * 0.5
+                    for b, p in comp_d.items():
+                        comp[b] = comp.get(b, 0.0) + p * 0.5
+                elif comp_s is not None:
+                    # Only sire known: inherit 100% from sire (no Desconocido)
+                    comp = dict(comp_s)
+                else:
+                    # Only dam known: inherit 100% from dam (no Desconocido)
+                    comp = dict(comp_d)
+
+                # If this animal has an explicit provider set AND is not a founder (has parents),
+                # it must be an imported animal registered mid-pedigree.
+                # In that case, override with its declared provider.
+                if initial_provider:
+                    comp = {initial_provider: 1.0}
+
+            composition_cache[aid] = comp
+            return comp
+
+        results = {}
+        for aid in self._pedigree:
+            results[aid] = get_comp(aid)
+        return results
+
     def quaas_algorithm(self, animals_list):
         """
         Implementation of Quaas (1976) algorithm to compute diagonals of A.

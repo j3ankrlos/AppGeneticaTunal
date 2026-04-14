@@ -173,8 +173,23 @@ const BreedCompositionReport = ({ unitId, setUnitId }) => {
             const comp = JSON.parse(compStr);
             const entries = Object.entries(comp).sort((a, b) => b[1] - a[1]);
 
+            // Detección de Hembra F1-T (50% Yorkshire, 50% Landrace)
+            let isF1T = false;
+            if (entries.length === 2) {
+                const hasYork = entries.find(([b, p]) => b.toLowerCase().includes('yorkshire') && Math.abs(p - 0.5) < 0.01);
+                const hasLand = entries.find(([b, p]) => b.toLowerCase().includes('landrace') && Math.abs(p - 0.5) < 0.01);
+                if (hasYork && hasLand) isF1T = true;
+            }
+
             return (
                 <div className="space-y-2">
+                    {isF1T && (
+                        <div className="mb-2">
+                            <span className="inline-block px-2 py-1 bg-amber-500/20 text-amber-500 border border-amber-500/30 rounded text-[10px] font-black uppercase tracking-widest shadow-sm">
+                                F1-T (Cruce Puro)
+                            </span>
+                        </div>
+                    )}
                     {entries.map(([breed, percent]) => (
                         <div key={breed} className="flex items-center space-x-3">
                             <span className="text-[10px] font-bold text-white w-16 truncate">{breed}</span>
@@ -184,6 +199,37 @@ const BreedCompositionReport = ({ unitId, setUnitId }) => {
                                 </div>
                                 <span className="text-[10px] font-black text-emerald-400 min-w-[35px] text-right">
                                     {(percent * 100).toFixed(1)}%
+                                </span>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            );
+        } catch (e) {
+            return <span className="text-rose-400 text-[10px]">Error</span>;
+        }
+    };
+
+    const renderProviderComposition = (compStr) => {
+        if (!compStr) return <span className="text-slate-600 text-[10px] italic">Sin datos</span>;
+        try {
+            const comp = JSON.parse(compStr);
+            const entries = Object.entries(comp).sort((a, b) => b[1] - a[1]);
+
+            return (
+                <div className="space-y-1.5">
+                    {entries.map(([provider, percent]) => (
+                        <div key={provider} className="flex items-center space-x-2">
+                            <span className="text-[9px] font-bold text-slate-400 w-14 truncate">{provider}</span>
+                            <div className="flex-1 flex items-center space-x-1.5">
+                                <div className="flex-1 bg-slate-800 h-1 rounded-full overflow-hidden">
+                                    <div 
+                                        className={`h-full ${provider.toLowerCase().includes('danbred') ? 'bg-orange-500' : 'bg-slate-500'}`} 
+                                        style={{ width: `${percent * 100}%` }}
+                                    ></div>
+                                </div>
+                                <span className="text-[9px] font-black text-slate-200 min-w-[30px] text-right">
+                                    {(percent * 100).toFixed(0)}%
                                 </span>
                             </div>
                         </div>
@@ -262,6 +308,56 @@ const BreedCompositionReport = ({ unitId, setUnitId }) => {
                 </div>
             </div>
 
+            {/* Summary Dashboard - Provider & Brand Distribution */}
+            {stats && stats.providerDistribution && stats.providerDistribution.length > 0 && (
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4 animate-slideDown">
+                    <div className="md:col-span-3 bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl flex flex-col justify-center">
+                        <div className="flex justify-between items-end mb-4">
+                            <div>
+                                <h3 className="text-white font-black text-sm uppercase tracking-tighter">Progreso de Mejora Genética (DanBred)</h3>
+                                <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-1">Transición de Sangre Danish a DanBred</p>
+                            </div>
+                            <div className="text-right">
+                                <span className="text-2xl font-black text-orange-500">
+                                    {stats.providerDistribution.find(p => p.name.toLowerCase().includes('danbred'))?.percentage || 0}%
+                                </span>
+                            </div>
+                        </div>
+                        <div className="w-full bg-slate-800 h-4 rounded-full overflow-hidden flex shadow-inner">
+                            {stats.providerDistribution.map((prov, idx) => (
+                                <div
+                                    key={prov.name}
+                                    className={`h-full transition-all duration-1000 ${
+                                        prov.name.toLowerCase().includes('danbred') ? 'bg-gradient-to-r from-orange-600 to-orange-400' : 
+                                        prov.name.toLowerCase().includes('danish') ? 'bg-slate-500' : 'bg-slate-700'
+                                    }`}
+                                    style={{ width: `${prov.percentage}%` }}
+                                    title={`${prov.name}: ${prov.percentage}%`}
+                                ></div>
+                            ))}
+                        </div>
+                        <div className="flex flex-wrap gap-4 mt-4">
+                            {stats.providerDistribution.map(prov => (
+                                <div key={prov.name} className="flex items-center space-x-2">
+                                    <div className={`w-2 h-2 rounded-full ${
+                                        prov.name.toLowerCase().includes('danbred') ? 'bg-orange-500' : 
+                                        prov.name.toLowerCase().includes('danish') ? 'bg-slate-500' : 'bg-slate-700'
+                                    }`}></div>
+                                    <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{prov.name}: {prov.percentage}%</span>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl flex flex-col items-center justify-center text-center">
+                        <Activity className="text-emerald-500 mb-2 opacity-50" size={32} />
+                        <h4 className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Índice de Retención</h4>
+                        <p className="text-2xl font-black text-white mt-1">{(stats.selectedUnit ? (stats.selectedUnit.active / stats.selectedUnit.animales * 100).toFixed(1) : 0)}%</p>
+                        <p className="text-[9px] text-slate-600 font-bold uppercase mt-1">Eficiencia Poblacional</p>
+                    </div>
+                </div>
+            )}
+
             {/* Task Progress (if active) */}
             {taskInfo && (
                 <div className="bg-slate-900 border border-emerald-500/30 rounded-2xl p-6 shadow-2xl animate-slideDown">
@@ -330,7 +426,8 @@ const BreedCompositionReport = ({ unitId, setUnitId }) => {
                                 <th className="px-6 py-4">Madre (ID / Raza)</th>
                                 <th className="px-6 py-4 w-40">% Aporte Padre</th>
                                 <th className="px-6 py-4 w-40">% Aporte Madre</th>
-                                <th className="px-6 py-4 w-56">Composición Genética (%)</th>
+                                <th className="px-6 py-4 w-52">Composición Genética (%)</th>
+                                <th className="px-6 py-4 w-40">Marca / Proveedor (%)</th>
                                 <th className="px-6 py-4 text-right">Nivel Piramidal</th>
                             </tr>
                         </thead>
@@ -374,6 +471,9 @@ const BreedCompositionReport = ({ unitId, setUnitId }) => {
                                     </td>
                                     <td className="px-6 py-4">
                                         {renderFinalComposition(animal.composicion_racial)}
+                                    </td>
+                                    <td className="px-6 py-4">
+                                        {renderProviderComposition(animal.composicion_proveedor)}
                                     </td>
                                     <td className="px-6 py-4 text-right">
                                         {getNivelBadge(animal.nivel_piramidal)}

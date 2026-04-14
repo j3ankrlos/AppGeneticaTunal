@@ -9,7 +9,7 @@ import time
 import threading
 import uuid
 import datetime
-from .models import Empresa, Especie, SistemaProduccion, UnidadProduccion, Animal, Raza, ApareamientoFuturo, ProgramacionHembra, SugerenciaCruce
+from .models import Empresa, Especie, SistemaProduccion, UnidadProduccion, Animal, Raza, ApareamientoFuturo, ProgramacionHembra, SugerenciaCruce, Porcino, Bovino, Caprino
 from .serializers import (
     EmpresaSerializer, 
     EspecieSerializer, 
@@ -88,6 +88,7 @@ class UnidadProduccionViewSet(viewsets.ModelViewSet):
                 'consanguinidad': float(u_avg_c)
             })
 
+        active_qs = animals_qs.filter(estatus='Activo')
         return Response({
             'global': {
                 'totalUnits': units_qs.count(),
@@ -97,6 +98,8 @@ class UnidadProduccionViewSet(viewsets.ModelViewSet):
                 'totalSpecies': total_species,
                 'avgConsanguinity': float(avg_consanguinity)
             },
+            'providerDistribution': self._calculate_provider_dist(active_qs),
+            'providerByBreed': self._calculate_provider_by_breed(active_qs),
             'units': units_data,
             'selectedUnit': {
                 'id': selected_unit.id,
@@ -109,6 +112,104 @@ class UnidadProduccionViewSet(viewsets.ModelViewSet):
                 'consanguinidad': float(avg_consanguinity)
             } if selected_unit else None
         })
+
+    def _calculate_provider_dist(self, queryset):
+        """
+        Overall provider composition for the 4 pedigree target breeds:
+        Yorkshire, Duroc, Landrace, F1-T.
+        """
+        import json
+
+        TARGET_BREEDS = ['Yorkshire', 'Duroc', 'Landrace', 'F1-T']
+        queryset = queryset.filter(raza__nombre__in=TARGET_BREEDS)
+        total_in_scope = queryset.count()
+        if total_in_scope == 0:
+            return []
+
+        dist = {}
+        total_weight = 0.0
+
+        for animal in queryset.only('composicion_proveedor', 'proveedor'):
+            if animal.composicion_proveedor:
+                try:
+                    comp = json.loads(animal.composicion_proveedor)
+                    for prov, frac in comp.items():
+                        if prov and prov != 'None':
+                            dist[prov] = dist.get(prov, 0.0) + frac
+                    total_weight += 1.0
+                except Exception:
+                    prov = animal.proveedor if animal.proveedor else 'Desconocido'
+                    dist[prov] = dist.get(prov, 0.0) + 1.0
+                    total_weight += 1.0
+            elif animal.proveedor:
+                dist[animal.proveedor] = dist.get(animal.proveedor, 0.0) + 1.0
+                total_weight += 1.0
+
+        if total_weight == 0:
+            return []
+
+        results = []
+        for prov, accumulated in dist.items():
+            percentage = (accumulated / total_weight) * 100
+            results.append({
+                'name': prov,
+                'value': round(accumulated, 2),
+                'percentage': round(percentage, 1),
+                'animals_scope': total_in_scope
+            })
+
+        results.sort(key=lambda x: (not x['name'].lower().startswith('danbred'), -x['percentage']))
+        return results
+
+    def _calculate_provider_by_breed(self, queryset):
+        """
+        Per-breed provider composition breakdown for Yorkshire, Duroc, Landrace, F1-T.
+        Returns: {"Yorkshire": [{name, percentage, count}, ...], ...}
+        """
+        import json
+
+        TARGET_BREEDS = ['Yorkshire', 'Duroc', 'Landrace', 'F1-T']
+        result = {}
+
+        for breed in TARGET_BREEDS:
+            breed_qs = queryset.filter(raza__nombre=breed)
+            total = breed_qs.count()
+            if total == 0:
+                continue
+
+            dist = {}
+            weight = 0.0
+
+            for animal in breed_qs.only('composicion_proveedor', 'proveedor'):
+                if animal.composicion_proveedor:
+                    try:
+                        comp = json.loads(animal.composicion_proveedor)
+                        for prov, frac in comp.items():
+                            if prov and prov != 'None':
+                                dist[prov] = dist.get(prov, 0.0) + frac
+                        weight += 1.0
+                    except Exception:
+                        prov = animal.proveedor if animal.proveedor else 'Desconocido'
+                        dist[prov] = dist.get(prov, 0.0) + 1.0
+                        weight += 1.0
+                elif animal.proveedor:
+                    dist[animal.proveedor] = dist.get(animal.proveedor, 0.0) + 1.0
+                    weight += 1.0
+
+            if weight == 0:
+                continue
+
+            entries = []
+            for prov, acc in dist.items():
+                entries.append({
+                    'name': prov,
+                    'percentage': round((acc / weight) * 100, 1),
+                    'count': total
+                })
+            entries.sort(key=lambda x: (not x['name'].lower().startswith('danbred'), -x['percentage']))
+            result[breed] = entries
+
+        return result
 
     @action(detail=False, methods=['GET'])
     def genetic_distribution(self, request):
@@ -349,8 +450,8 @@ class UnidadProduccionViewSet(viewsets.ModelViewSet):
             task['phase'] = "Ancestros"
             task['progress'] = 10
             
-            # Scoped to Unit and Specie
-            animals_qs = Animal.objects.filter(unidad_produccion=unit, raza__especie=specie)
+            # Scoped to Unit (ignoring species string variations like Porcino vs Porcina)
+            animals_qs = Animal.objects.filter(unidad_produccion=unit)
             
             # For Porcina, we only focus on certain breeds for the proactive mating table
             # but for GENERAL inbreeding coefficients, we calculate for ALL animals in the unit
@@ -454,6 +555,17 @@ class UnidadProduccionViewSet(viewsets.ModelViewSet):
             
             results_breed = engine.calculate_breed_composition(primary_breeds)
             
+            # PHASE 4.5: Calculating Provider Composition
+            task['message'] = "Calculando composición por proveedor..."
+            task['phase'] = "Proveedores"
+            
+            # Prepare initial providers map
+            initial_providers = {}
+            for a in full_pedigree_raw:
+                initial_providers[a.id] = a.proveedor # Might be None, engine handles it as "Desconocido"
+            
+            results_provider = engine.calculate_provider_composition(initial_providers)
+            
             # PHASE 5: Saving results
             task['progress'] = 80
             task['phase'] = "Guardado"
@@ -463,13 +575,16 @@ class UnidadProduccionViewSet(viewsets.ModelViewSet):
             for animal_id in results_f:
                 f_val = results_f[animal_id]
                 breed_comp = results_breed.get(animal_id, {})
+                prov_comp = results_provider.get(animal_id, {})
                 
-                # Convert breed comp to string/JSON for storage
+                # Convert comps to JSON for storage
                 comp_str = json.dumps(breed_comp)
+                prov_str = json.dumps(prov_comp)
                 
                 Animal.objects.filter(id=animal_id).update(
                     consanguinidad=f_val,
-                    composicion_racial=comp_str
+                    composicion_racial=comp_str,
+                    composicion_proveedor=prov_str
                 )
                 updated_count += 1
                 
@@ -481,7 +596,7 @@ class UnidadProduccionViewSet(viewsets.ModelViewSet):
             task['message'] = f"Cálculo completo (Consanguinidad + Composición) para {updated_count} animales."
             
             # PHASE 6: Mating Inbreeding (Hypothetical Crosses) - Only for Porcina
-            if specie.nombre.lower() == 'porcina':
+            if specie.nombre.lower() in ['porcina', 'porcino']:
                 task['progress'] = 95
                 task['phase'] = "Apareamientos"
                 task['message'] = "Calculando consanguinidad de apareamientos futuros..."
@@ -586,131 +701,172 @@ class AnimalViewSet(viewsets.ModelViewSet):
                 wb = openpyxl.load_workbook(file, data_only=True)
                 sheet = wb.active
                 
-                headers = [cell.value for cell in sheet[1]]
+                headers = [str(cell.value).strip() if cell.value else '' for cell in sheet[1]]
                 required_headers = ['IdAnimal', 'Raza', 'Sexo', 'FechaNacimiento']
                 
+                # Check required
                 for h in required_headers:
                     if h not in headers:
                         yield json.dumps({'status': 'error', 'message': f'Columna requerida faltante: {h}'}) + '\n'
                         return
 
-                # Calculate total rows for progress
                 total_rows = sheet.max_row - 1
                 if total_rows <= 0:
                     yield json.dumps({'status': 'error', 'message': 'El archivo excel está vacío.'}) + '\n'
                     return
 
-                stats = {'total_processed': 0, 'created': 0, 'updated': 0, 'deactivated': 0, 'errors': []}
-                idx = {h: headers.index(h) for h in headers}
+                stats = {'total_processed': 0, 'created': 0, 'updated': 0, 'linked': 0, 'deactivated': 0, 'errors': []}
+                idx = {h: headers.index(h) for h in headers if h}
                 processed_ids = set()
                 involved_units = set()
 
-                # Yield progress info
-                yield json.dumps({'status': 'processing', 'total_rows': total_rows, 'message': f'Iniciando procesamiento de {total_rows} filas...'}) + '\n'
+                yield json.dumps({'status': 'processing', 'total_rows': total_rows * 2, 'message': f'Fase 1: Creando animales ({total_rows} filas)...'}) + '\n'
 
-                for row_num, row in enumerate(sheet.iter_rows(min_row=2, values_only=True), 1):
-                    stats['total_processed'] += 1
+                # Mem-Cache rows
+                rows_data = []
+                for row in sheet.iter_rows(min_row=2, values_only=True):
+                    rows_data.append(row)
+
+                # ==========================
+                # FASE 1: CREACION DE ANIMALES
+                # ==========================
+                for row_num, row in enumerate(rows_data, 1):
                     try:
-                        id_animal = str(row[idx['IdAnimal']]).strip()
-                        if not id_animal: 
+                        if 'IdAnimal' not in idx: continue
+                        raw_id = row[idx['IdAnimal']]
+                        if raw_id is None or str(raw_id).strip().lower() in ['', 'none', 'nan']:
                             continue
-
+                            
+                        id_animal = str(raw_id).strip()
+                        stats['total_processed'] += 1
                         processed_ids.add(id_animal)
 
-                        # Progress update every 5 rows or if it's a small file
-                        if row_num % 5 == 0 or row_num == total_rows:
+                        if row_num % 10 == 0 or row_num == total_rows:
                             yield json.dumps({
                                 'status': 'processing', 
                                 'current_row': row_num, 
-                                'total_rows': total_rows,
-                                'message': f'Procesando animal: {id_animal} ({row_num}/{total_rows})'
+                                'total_rows': total_rows * 2,
+                                'message': f'Fase 1 - Procesando animal: {id_animal} ({row_num}/{total_rows})'
                             }) + '\n'
 
-                        # 1. Get/Create Breed
-                        raza_name = str(row[idx['Raza']]).strip() if 'Raza' in idx else 'Desconocida'
-                        specie_name = str(row[idx['Especie']]).strip() if 'Especie' in idx else 'Bovina'
+                        raza_name = str(row[idx['Raza']]).strip() if 'Raza' in idx and row[idx['Raza']] else 'Desconocida'
+                        specie_name = str(row[idx['Especie']]).strip() if 'Especie' in idx and row[idx['Especie']] else 'Bovina'
                         
                         especie, _ = Especie.objects.get_or_create(nombre=specie_name)
                         raza, _ = Raza.objects.get_or_create(nombre=raza_name, defaults={'especie': especie})
 
-                        # 2. Get/Create Unit
                         unidad = None
-                        if 'UnidadProduccion' in idx and row[idx['UnidadProduccion']]:
-                            unit_name = str(row[idx['UnidadProduccion']]).strip()
-                            unidad = UnidadProduccion.objects.filter(nombre__iexact=unit_name).first()
-                            if unidad:
-                                involved_units.add(unidad.id)
-                            else:
-                                stats['errors'].append(f"Fila {row_num}: Unidad '{unit_name}' no encontrada. Se cargará sin unidad.")
+                        if 'SistemaProduccion' in idx and row[idx['SistemaProduccion']]:
+                            system_name = str(row[idx['SistemaProduccion']]).strip()
+                            unidad = UnidadProduccion.objects.filter(sistema__nombre__iexact=system_name).first()
 
-                        # 3. Preparation of Animal Data
+                        if unidad:
+                            involved_units.add(unidad.id)
+                        else:
+                            system_name = row[idx['SistemaProduccion']] if 'SistemaProduccion' in idx else "Desconocido"
+                            stats['errors'].append(f"Fila {row_num}: Sistema '{system_name}' no encontrado. Se cargará sin unidad.")
+
                         animal_data = {
                             'raza': raza,
                             'sexo': row[idx['Sexo']],
                             'fecha_nacimiento': row[idx['FechaNacimiento']],
                             'unidad_produccion': unidad,
                             'piara': row[idx['Piara']] if 'Piara' in idx else None,
-                            'ubicacion': row[idx['Ubicación']] if 'Ubicación' in idx else (row[idx['Ubicacion']] if 'Ubicacion' in idx else None),
+                            'ubicacion': row[idx['Ubicacion']] if 'Ubicacion' in idx else (row[idx['Ubicación']] if 'Ubicación' in idx else None),
                             'estatus': row[idx['Estatus']] if 'Estatus' in idx else 'Activo',
-                            'consanguinidad': row[idx['consnguinidad']] if 'consnguinidad' in idx else (row[idx['Consanguinidad']] if 'Consanguinidad' in idx else 0.0),
-                            'composicion_racial': row[idx['ComposicionRacial']] if 'ComposicionRacial' in idx else None,
-                            'raza_padre': row[idx['RazaPadre']] if 'RazaPadre' in idx else None,
-                            'raza_madre': row[idx['RazaMadre']] if 'RazaMadre' in idx else None,
-                            'estado': row[idx['Estado']] if 'Estado' in idx else None,
+                            'proveedor': str(row[idx['Proveedor']]).strip() if 'Proveedor' in idx and row[idx['Proveedor']] else None,
+                            'raza_padre': str(row[idx['RazaPadre']]).strip() if 'RazaPadre' in idx and row[idx['RazaPadre']] else None,
+                            'raza_madre': str(row[idx['RazaMadre']]).strip() if 'RazaMadre' in idx and row[idx['RazaMadre']] else None,
                         }
                         
                         animal_data = {k: v for k, v in animal_data.items() if v is not None}
 
-                        # 4. Create/Update Logic (Sync Business Rule)
                         existing_animal = Animal.objects.filter(id_animal=id_animal).first()
                         
-                        # Determine Species Model
                         SpeciesModel = Animal
-                        if unidad and unidad.sistema.especie.nombre.lower() == 'porcina':
-                            SpeciesModel = Porcino
+                        species_check = specie_name.lower()
+                        if species_check in ['porcina', 'porcino']: SpeciesModel = Porcino
+                        elif species_check in ['bovina', 'bovino']: SpeciesModel = Bovino
+                        elif species_check in ['caprina', 'caprino']: SpeciesModel = Caprino
                         
+                        allowed_fields = {f.name for f in SpeciesModel._meta.get_fields()}
+                        filtered_data = {k: v for k, v in animal_data.items() if k in allowed_fields}
+
                         if not existing_animal:
-                            # New animal: Full registration in the correct table
-                            obj = SpeciesModel.objects.create(id_animal=id_animal, **animal_data)
+                            obj = SpeciesModel.objects.create(id_animal=id_animal, **filtered_data)
                             stats['created'] += 1
                         else:
-                            # Existing animal: Update base fields
-                            if 'estatus' in animal_data: existing_animal.estatus = animal_data['estatus']
-                            if 'estado' in animal_data: existing_animal.estado = animal_data['estado']
-                            if 'ubicacion' in animal_data: existing_animal.ubicacion = animal_data['ubicacion']
-                            
-                            # Update Species Specific fields if it is Porcino
+                            # Update Porcino related fields if exists, otherwise basic update
                             if SpeciesModel == Porcino:
-                                p_obj, _ = Porcino.objects.get_or_create(animal_ptr=existing_animal)
-                                if 'piara' in animal_data: p_obj.piara = animal_data['piara']
-                                if 'raza_padre' in animal_data: p_obj.raza_padre = animal_data['raza_padre']
-                                if 'raza_madre' in animal_data: p_obj.raza_madre = animal_data['raza_madre']
-                                if 'nivel_piramidal' in animal_data: p_obj.nivel_piramidal = animal_data['nivel_piramidal']
-                                p_obj.save()
-                                obj = p_obj
+                                p_obj, created = Porcino.objects.get_or_create(animal_ptr=existing_animal)
+                                p_changed = False
+                                for k, v in filtered_data.items():
+                                    if hasattr(p_obj, k) and getattr(p_obj, k) != v:
+                                        setattr(p_obj, k, v)
+                                        p_changed = True
+                                if p_changed or created:
+                                    p_obj.save()
+                                    stats['updated'] += 1
                             else:
-                                existing_animal.save()
-                                obj = existing_animal
-                            
-                            stats['updated'] += 1
-                        
-                        # 5. Handle Parents (Always update links if provided)
-                        if 'IdPadre' in idx and row[idx['IdPadre']]:
-                            padre = Animal.objects.filter(id_animal=row[idx['IdPadre']]).first()
-                            if padre: 
-                                obj.padre = padre
-                                obj.save()
-                        
-                        if 'IdMadre' in idx and row[idx['IdMadre']]:
-                            madre = Animal.objects.filter(id_animal=row[idx['IdMadre']]).first()
-                            if madre:
-                                obj.madre = madre
-                                obj.save()
+                                changed = False
+                                for k, v in filtered_data.items():
+                                    if getattr(existing_animal, k) != v:
+                                        setattr(existing_animal, k, v)
+                                        changed = True
+                                if changed:
+                                    existing_animal.save()
+                                    stats['updated'] += 1
 
                     except Exception as e:
-                        stats['errors'].append(f"Fila {row_num}: {str(e)}")
+                        stats['errors'].append(f"Fila {row_num} (Fase 1): {str(e)}")
 
-                # 6. Final Synchronization: Deactivate missing active animals
+                # ==========================
+                # FASE 2: PADRES (PEDIGRI)
+                # ==========================
+                yield json.dumps({'status': 'processing', 'message': f'Fase 2: Vinculando pedigrí...'}) + '\n'
+
+                for row_num, row in enumerate(rows_data, 1):
+                    try:
+                        if 'IdAnimal' not in idx: continue
+                        raw_id = row[idx['IdAnimal']]
+                        if raw_id is None or str(raw_id).strip().lower() in ['', 'none', 'nan']:
+                            continue
+                            
+                        id_animal = str(raw_id).strip()
+                        obj = Animal.objects.filter(id_animal=id_animal).first()
+                        if not obj: continue
+
+                        if row_num % 10 == 0 or row_num == total_rows:
+                            yield json.dumps({
+                                'status': 'processing', 
+                                'current_row': total_rows + row_num, 
+                                'total_rows': total_rows * 2,
+                                'message': f'Fase 2 - Vinculando árbol de: {id_animal}'
+                            }) + '\n'
+
+                        linked = False
+                        if 'IdPadre' in idx and row[idx['IdPadre']]:
+                            padre = Animal.objects.filter(id_animal=str(row[idx['IdPadre']]).strip()).first()
+                            if padre and obj.padre != padre: 
+                                obj.padre = padre
+                                linked = True
+                        
+                        if 'IdMadre' in idx and row[idx['IdMadre']]:
+                            madre = Animal.objects.filter(id_animal=str(row[idx['IdMadre']]).strip()).first()
+                            if madre and obj.madre != madre:
+                                obj.madre = madre
+                                linked = True
+                        
+                        if linked:
+                            obj.save(update_fields=['padre', 'madre'])
+                            stats['linked'] += 1
+
+                    except Exception as e:
+                        stats['errors'].append(f"Fila {row_num} (Fase 2): {str(e)}")
+
+                # ==========================
+                # FASE 3: LIMPIEZA
+                # ==========================
                 if stats['total_processed'] > 0 and involved_units:
                     deactivated_qs = Animal.objects.filter(
                         unidad_produccion_id__in=involved_units,
@@ -720,7 +876,6 @@ class AnimalViewSet(viewsets.ModelViewSet):
                     stats['deactivated'] = deactivated_qs.count()
                     deactivated_qs.update(estatus='Descarte')
 
-                # Final stats yield
                 yield json.dumps({'status': 'complete', 'stats': stats}) + '\n'
             
             except Exception as e:

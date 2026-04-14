@@ -145,6 +145,8 @@ class Animal(models.Model):
     
     # Common Metrics/Flags
     composicion_racial = models.CharField(max_length=255, null=True, blank=True, verbose_name="Composición Racial")
+    proveedor = models.CharField(max_length=100, null=True, blank=True, verbose_name="Proveedor")
+    composicion_proveedor = models.CharField(max_length=255, null=True, blank=True, verbose_name="Composición por Proveedor")
     estado = models.CharField(max_length=100, null=True, blank=True, verbose_name="Estado")
 
     # Status
